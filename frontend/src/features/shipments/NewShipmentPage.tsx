@@ -1,5 +1,5 @@
 import { useDeferredValue, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router';
 import { z } from 'zod';
@@ -35,7 +35,9 @@ export function NewShipmentPage() {
     resolver: zodResolver(shipmentFormSchema),
     defaultValues: { priority: 0, serviceTimeMin: 5 },
   });
-  const recipientId = form.watch('recipientId') ?? null;
+  // useWatch: abonelik açık, render sırasında form.watch çağrısı yok (React Compiler uyumlu).
+  const recipientId = useWatch({ control: form.control, name: 'recipientId' }) ?? null;
+  const addressId = useWatch({ control: form.control, name: 'addressId' });
   const addresses = useRecipientAddresses(recipientId);
   const { errors } = form.formState;
 
@@ -103,7 +105,7 @@ export function NewShipmentPage() {
                   name="address"
                   value={a.id}
                   disabled={!a.usableForRouting}
-                  checked={form.watch('addressId') === a.id}
+                  checked={addressId === a.id}
                   onChange={() => form.setValue('addressId', a.id, { shouldValidate: true })}
                 />
                 <span>{a.addressText}</span>

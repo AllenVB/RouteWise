@@ -60,7 +60,7 @@ def savings_figure(buckets: Sequence[Bucket], period: Period) -> Figure:
     ax.bar([x - w / 2 for x in xs], [b.baseline_cost_try for b in buckets], w, color=C_BASE, label="Geliş sırası (naive)")
     ax.bar([x + w / 2 for x in xs], [b.optimized_cost_try for b in buckets], w, color=C_OPT, label="Uygulanan rota")
     top = max(b.baseline_cost_try for b in buckets)
-    for x, b in zip(xs, buckets):
+    for x, b in zip(xs, buckets, strict=True):
         if b.savings_pct is not None:
             ax.text(x, max(b.baseline_cost_try, b.optimized_cost_try) + top * 0.02,
                     ("-" if b.savings_pct < 0 else "") + "%" + f"{abs(b.savings_pct):.1f}".replace(".", ","),
@@ -87,7 +87,7 @@ def path_figure(stats: Sequence[dict]) -> Figure:
                                 (a2, "median_deviation_pct", "Dijkstra'dan sapma (medyan, %, log)", "{:.1f}")):
         vals = [s[key] for s in stats]
         bars = ax.bar(names, vals, color=[C_OPT if n in ("DIJKSTRA", "ASTAR") else C_ACCENT for n in names])
-        for b, v in zip(bars, vals):
+        for b, v in zip(bars, vals, strict=True):
             ax.text(b.get_x() + b.get_width() / 2, b.get_height(), fmt.format(v).replace(".", ","), ha="center", va="bottom",
                     fontsize=9, color=INK)
         ax.set_title(title, loc="left", color=INK, fontsize=11)

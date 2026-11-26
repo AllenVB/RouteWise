@@ -54,7 +54,7 @@ def edge_weights(graph: RoadGraph, weight: Weight) -> np.ndarray:
 class Timer:
     """Algoritmaların hesaplama süresini aynı şekilde ölçmesi için."""
 
-    def __enter__(self) -> "Timer":
+    def __enter__(self) -> Timer:
         self._t0 = time.perf_counter()
         return self
 

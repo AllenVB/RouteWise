@@ -126,10 +126,21 @@ curl http://localhost:8090/api/v1/system/status
 Yanıt hem backend'i hem Python servisini ve yüklenen yol grafını göstermelidir:
 9.797 düğüm, 1.259,2 km.
 
-Testler:
+### Testler, coverage ve lint
+
+Hedefler: satır ≥ %80, dal ≥ %70. Üç kod tabanında da eşiğin altına düşmek komutu başarısız yapar.
+
+| Kod tabanı | Test + coverage | Lint |
+|---|---|---|
+| Backend (JaCoCo) | `cd backend && gradle check` — rapor `build/reports/jacoco/test/html` | Derleyici: `-Xlint:deprecation,unchecked` uyarısız |
+| Python (pytest-cov) | `cd infra && docker compose run --rm --no-deps python pytest -q --cov=app --cov-branch --cov-fail-under=80` | `ruff check .` (`python/ruff.toml`) |
+| Frontend (Vitest v8) | `cd frontend && npm run coverage` | `npm run lint` + `npm run typecheck` |
+
+Backend testleri Testcontainers ile gerçek PostgreSQL + PostGIS kullanır; Docker çalışıyor olmalı.
+Gradle yüklü değilse Docker içinden:
 
 ```bash
-docker compose run --rm --no-deps python pytest -q
+cd backend && docker run --rm -v "$(pwd):/src" -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -w /src gradle:8.12-jdk21 gradle check --no-daemon
 ```
 
 ## Proje yapısı

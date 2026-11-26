@@ -34,7 +34,7 @@ kaynaklar = rng.choice(aday, size=adet, replace=False)
 hedefler = rng.choice(aday, size=adet, replace=False)
 
 print("source,target,length_m,found,nodes_visited,ms")
-for s, t in zip(kaynaklar, hedefler):
+for s, t in zip(kaynaklar, hedefler, strict=True):
     r = shortest_path(g, int(s), int(t))
     print(f"{int(s)},{int(t)},{r.length_m:.4f},{int(r.found)},"
           f"{r.nodes_visited},{r.computation_time_ms:.2f}")

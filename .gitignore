@@ -53,3 +53,9 @@ docs/diagrams/*.png
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Coverage ve lint önbellekleri (Faz 7)
+.coverage
+.coverage.*
+htmlcov/
+.ruff_cache/

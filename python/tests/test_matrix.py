@@ -148,3 +148,33 @@ def test_hash_bilinen_deger():
     """
     assert node_set_hash([1, 2, 3]) == (
         "8a6ae15122001229edb8866f56e342af12ae8187203c3e3b33931743e7c0c48d")
+
+
+# --- /internal/matrix ucu ------------------------------------------------------------
+
+class TestMatrixApi:
+    @pytest.fixture(autouse=True)
+    def graf(self, tmp_path, monkeypatch):
+        import app.main as main
+        from tests.test_path_compare import shortcut_graph
+        monkeypatch.setattr(main, "_graph", shortcut_graph(tmp_path))
+
+    def post(self, body):
+        from fastapi.testclient import TestClient
+
+        import app.main as main
+        return TestClient(main.app).post("/internal/matrix", json=body)
+
+    def test_kanonik_sirada_matris_doner(self):
+        r = self.post({"nodeIds": [4, 1, 2]})
+        assert r.status_code == 200, r.text
+        b = r.json()
+        assert b["nodeIds"] == [1, 2, 4]
+        assert b["distanceM"][0][2] == 300.0            # 1 -> 2 -> 3 -> 4, doğrudan 900 m değil
+        assert b["unreachablePairs"] == 0
+
+    def test_grafta_olmayan_dugum_422(self):
+        assert self.post({"nodeIds": [1, 999]}).status_code == 422
+
+    def test_bos_liste_422(self):
+        assert self.post({"nodeIds": []}).status_code == 422

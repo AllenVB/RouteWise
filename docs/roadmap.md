@@ -650,8 +650,25 @@ Projenin en görünür çıktısı: algoritma karşılaştırması, tasarruf ana
 ## Faz 7 — Kapanış (2 hafta)
 
 ### Görevler
-1. Test boşluklarını kapat — hedef: satır ≥ %80, dal ≥ %70
-2. Linter/formatter temiz: spotless · ruff + mypy · eslint + prettier
+1. ✅ Test boşluklarını kapat — hedef: satır ≥ %80, dal ≥ %70. Üç kod tabanında eşik zorunlu
+   (altına düşerse komut başarısız):
+
+   | Kod tabanı | Araç | Satır | Dal | Test |
+   |---|---|---|---|---|
+   | Backend | JaCoCo (`gradle check`) | %89,1 | %75,5 | 441 |
+   | Python | pytest-cov | %96,8 (toplam) | — | 407 |
+   | Frontend | Vitest v8 (`npm run coverage`) | %88,6 | %74,3 | 94 |
+
+   Boşluk kapatırken bulunan iki hata düzeltildi (`CachingDistanceMatrixProvider`): önbellek ıskası
+   yuvarlanmamış matrisi dönüyordu, isabet yuvarlanmışı — aynı plan ilk koşuda ve tekrarında farklı
+   sonuç verebilirdi; aynı küme için eşzamanlı iki ıska `uq_matrix_cell`'e takılıp 500 dönüyordu
+   (artık `ON CONFLICT DO NOTHING`). Rol koruması (`RequireRole`) %0'dı, test edildi. Frontend'de
+   WebGL isteyen `MapView` ve yalnızca yol tablosu olan `router.tsx` ölçüm dışı
+2. ✅ Linter temiz: ruff (`F, E, B, UP, I`), eslint (typescript-eslint + react-hooks), derleyici
+   `-Xlint:deprecation,unchecked` uyarısız. Toplu yeniden biçimlendirme (spotless, prettier, ruff format)
+   ve mypy bilinçli olarak eklenmedi: binlerce satırlık biçim diff'i ve tip uyarısı dalgası getirir.
+   Bilinen: `typescript-eslint` 8.72.2'nin getirdiği `minimatch` için orta seviye, yalnızca geliştirme
+   aracında bir audit uyarısı var; 8.73.0 iki haftayı doldurunca yükseltilecek
 3. `README.md` — sıfırdan kurulum, ekran görüntüleri
 4. `architecture.md`'yi son hâle güncelle (veri modeli bölümü dahil)
 5. Tez raporu: matplotlib figürleri, tablolar, sonuç bölümü
@@ -659,9 +676,9 @@ Projenin en görünür çıktısı: algoritma karşılaştırması, tasarruf ana
 7. Bilinen eksikler ve gelecek çalışma listesi
 
 ### Biten iş tanımı
-- [ ] Temiz derleme, uyarısız
-- [ ] Tüm testler yeşil
-- [ ] Coverage hedefleri tutuyor
+- [x] Temiz derleme, uyarısız
+- [x] Tüm testler yeşil — backend 441, Python 407, frontend 94
+- [x] Coverage hedefleri tutuyor — eşikler üç kod tabanında da zorunlu
 - [ ] `docker compose up` ile sıfırdan kurulum **başka bir makinede** denendi
 - [ ] Demo senaryosu baştan sona provalandı
 - [ ] Tez raporu teslim edilebilir durumda

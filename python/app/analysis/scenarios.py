@@ -20,8 +20,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..graph.model import RoadGraph
-from ..pathfinding.dijkstra import single_source
 from ..pathfinding.base import Weight
+from ..pathfinding.dijkstra import single_source
 
 EARTH_RADIUS_M = 6_371_008.8
 

@@ -49,8 +49,8 @@ def paired_test(candidate: list[float], reference: list[float], alpha: float = A
     n = len(candidate)
     if n < 2:
         raise ValueError("en az iki senaryo gerekir")
-    diffs = [c - r for c, r in zip(candidate, reference)]
-    rel = [(c - r) / r * 100.0 for c, r in zip(candidate, reference) if r != 0]
+    diffs = [c - r for c, r in zip(candidate, reference, strict=True)]
+    rel = [(c - r) / r * 100.0 for c, r in zip(candidate, reference, strict=True) if r != 0]
     better = sum(1 for x in diffs if x < -1e-9)
     worse = sum(1 for x in diffs if x > 1e-9)
     ties = n - better - worse

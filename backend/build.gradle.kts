@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "3.4.1"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -57,6 +58,50 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+jacoco {
+    toolVersion = "0.8.12"
+}
+
+// Coverage yalnızca kendi kodumuz için: uygulama girişi ve salt veri taşıyan
+// yapılandırma sınıfları test edilecek davranış içermez.
+val coverageExcludes = listOf("com/routewise/RouteWiseApplication*")
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+        html.required = true
+    }
+    classDirectories.setFrom(files(classDirectories.files.map { fileTree(it) { exclude(coverageExcludes) } }))
+}
+
+// Faz 7 hedefleri: satır ≥ %80, dal ≥ %70. `gradle check` altına düşerse başarısız olur.
+tasks.jacocoTestCoverageVerification {
+    classDirectories.setFrom(files(classDirectories.files.map { fileTree(it) { exclude(coverageExcludes) } }))
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                minimum = "0.80".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                minimum = "0.70".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
+tasks.withType<JavaCompile> {
+    // Uyarısız derleme: kullanımdan kalkan API ve denetlenmeyen dönüşümler görünür olsun.
+    options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:unchecked"))
 }
 
 tasks.withType<JavaCompile> {

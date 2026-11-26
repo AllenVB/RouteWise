@@ -22,7 +22,10 @@ def graf(tmp_path, *, kenarlar, dugumler=None, ad="g.npz"):
     """
     gid, src, tgt, ln, cs, rcs = [], [], [], [], [], []
     for g, a, b, m, f, r, s in kenarlar:
-        gid.append(g); src.append(a); tgt.append(b); ln.append(m)
+        gid.append(g)
+        src.append(a)
+        tgt.append(b)
+        ln.append(m)
         cs.append(s if f else -1.0)
         rcs.append(s if r else -1.0)
     ln = np.array(ln, dtype=float)
