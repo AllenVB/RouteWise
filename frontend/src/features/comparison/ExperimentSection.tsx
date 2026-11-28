@@ -158,7 +158,7 @@ function ExperimentResult({ e }: { e: Experiment }) {
                       <td>{pct(t.meanDiffPct)}</td>
                       <td>{pValue(t.wilcoxonP)}</td>
                       <td>{pValue(t.tP)}</td>
-                      <td>{t.significant ? `anlamlı (α = ${formatNumber(s.alpha)})` : 'anlamlı değil'}</td>
+                      <td>{t.significant ? `anlamlı (α = ${two.format(s.alpha)})` : 'anlamlı değil'}</td>
                     </tr>
                   ))}
                 </tbody>

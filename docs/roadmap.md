@@ -669,11 +669,18 @@ Projenin en görünür çıktısı: algoritma karşılaştırması, tasarruf ana
    ve mypy bilinçli olarak eklenmedi: binlerce satırlık biçim diff'i ve tip uyarısı dalgası getirir.
    Bilinen: `typescript-eslint` 8.72.2'nin getirdiği `minimatch` için orta seviye, yalnızca geliştirme
    aracında bir audit uyarısı var; 8.73.0 iki haftayı doldurunca yükseltilecek
-3. `README.md` — sıfırdan kurulum, ekran görüntüleri
-4. `architecture.md`'yi son hâle güncelle (veri modeli bölümü dahil)
+3. ✅ `README.md` — sıfırdan kurulum, demo hesapları, test/coverage/lint komutları, ekran görüntüleri
+   (`docs/screenshots`). Ekran görüntüsü alırken bulunan iki hata düzeltildi: maplibre 6
+   yükseltmesinden beri **rota çizgileri hiçbir haritada çizilmiyordu** (bundler altında worker
+   adresi verilmemişti, `setWorkerUrl`; birim testleri haritayı taklit ettiği için yakalanmadı);
+   deney panelinde α 0,05 yerine 0,1 yazıyordu
+4. ✅ `architecture.md` son hâli — §16 Veri Modeli (ilişki diyagramı, alan alan kurallar), güvenlik
+   önlemlerinin gerçek değerleri, test stratejisinde coverage ve lint, açık kararlar kapatıldı
 5. Tez raporu: matplotlib figürleri, tablolar, sonuç bölümü
-6. Sunum hazırlığı + demo senaryosu provası
-7. Bilinen eksikler ve gelecek çalışma listesi
+6. Sunum hazırlığı + demo senaryosu provası — `docs/demo-scenario.md` ve tekrar çalıştırılabilir demo
+   günü verisi (`infra/demo/demo-day.sql`); akış API üzerinden baştan sona provalandı (27.11.2026).
+   Canlı sunum provası senin elinde
+7. ✅ Bilinen eksikler ve gelecek çalışma listesi — `docs/known-limitations.md`
 
 ### Biten iş tanımı
 - [x] Temiz derleme, uyarısız

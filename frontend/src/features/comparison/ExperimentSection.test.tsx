@@ -68,7 +68,7 @@ describe('ExperimentSection (deney)', () => {
     expect(gaps[0]).toHaveTextContent('Geliş sırası%17,27%17,16%33,150/30');
     expect(gaps[1]).toHaveTextContent('RouteWise%0%0%030/30');
     const tests = within(screen.getByRole('table', { name: 'Anlamlılık testleri' })).getAllByRole('row').slice(1);
-    expect(tests[0]).toHaveTextContent('Geliş sırası3030 / 0 / 0-%14,47< 0,0001< 0,0001anlamlı');
+    expect(tests[0]).toHaveTextContent('Geliş sırası3030 / 0 / 0-%14,47< 0,0001< 0,0001anlamlı (α = 0,05)');
     expect(tests[1]).toHaveTextContent('Clarke-Wright3026 / 4 / 0-%0,880,0123');
     expect(screen.getByRole('button', { name: 'Deneyi başlat' })).toBeEnabled();
   });

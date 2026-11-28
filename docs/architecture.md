@@ -119,11 +119,11 @@ sistemi kırar:
 
 | Risk | Önlem |
 |---|---|
-| Yeni adres rotayı maksimum süre sınırının üstüne çıkarır | Olurluluk kırılırsa teslimat **otomatik `ERTELENDİ`'ye** düşer ve alıcı bilgilendirilir |
-| Kurye o durağa zaten gitmek üzere / yoldayken rota değişir | Teslimat `YOLDA` olduğunda adres **kilitlenir**; değişiklik yalnızca o ana kadar kabul edilir |
-| Kurye zaten o bölgeden geçmiş, yeni nokta çok geride | Yeniden optimizasyon maliyet artışı eşiği aşarsa sistem erteleme önerir |
-| Tekrarlayan değişiklikle rota titreşimi | Teslimat başına günlük değişiklik limiti (örn. 2) |
-| Kurye sessizce yanlış adrese gider | Kuryeye **açık bildirim**; eski durak listesinden kaldırılır |
+| Yeni adres rotayı maksimum süre sınırının üstüne çıkarır | Olurluluk kırılırsa teslimat **otomatik `ERTELENDİ`'ye** düşer ve alıcı sebebiyle bilgilendirilir (`EXCEEDS_WORKDAY`) |
+| Kurye o durağa zaten gitmek üzere / yoldayken rota değişir | Teslimat `YOLDA` olduğunda adres **kilitlenir** (409 `ADDRESS_LOCKED`) |
+| Kurye zaten o bölgeden geçmiş, yeni nokta çok geride | Taşınan durak kalan turu **%15'ten** fazla pahalılaştırırsa firmaya erteleme **önerilir**; karar insandadır (`postpone_suggestions`) |
+| Tekrarlayan değişiklikle rota titreşimi | Alıcı başına günde **2** adres değişikliği; rota başına günde **10** yeniden sıralama, sonrası sırayı korur (`order_kept`) |
+| Kurye sessizce yanlış adrese gider | Kuryeye **açık bildirim** ve "Rota değişti" ekranı (K5): çıkan, taşınan, sırası değişen duraklar |
 
 ### Yeniden optimizasyon tetikleme politikası
 
@@ -501,15 +501,66 @@ Sırlar ve ortam ayarları `.env` dosyasında; `.env.example` repoda versiyonlan
 | Backend — repository | Testcontainers ile gerçek PostgreSQL+PostGIS (H2 **değil**) |
 | Backend — REST | slice/controller testleri |
 | Frontend | component testleri; form'lar için valid submit + validation + async hata |
+| Coverage | satır ≥ %80, dal ≥ %70; üç kod tabanında eşik zorunlu (JaCoCo `gradle check`, pytest-cov, Vitest v8) |
+| Lint | ruff (Python), eslint + typescript-eslint (frontend), `-Xlint` uyarısız derleme (Java) |
 
 En kritik iki test sınıfı: **olurluluk** (sert kısıt ihlali sessizce geçerse algoritma
 geçersiz rota döndürür ve kimse fark etmez) ve **yetkilendirme** (rol sızıntısı).
 
 ## 15. Açık Kararlar
 
-- [ ] Bandırma OSM idari sınır ilişki kimliği (kurulumda OSM'den teyit edilecek)
-- [ ] Ters geocoding kaynağı: Nominatim (self-hosted mu, public API mi?)
-- [ ] Yola snap eşiği (metre) ve aykırı değer uyarı eşiği
+- [x] Bandırma OSM idari sınır ilişki kimliği — `relation/1820912` (`infra/dataprep`)
+- [x] Ters geocoding kaynağı — harici servis yok: kendi yol grafımızdaki en yakın isimli yol
+  (`ways.name`); sokak düzeyinde doğrulama, bina numarası vermez
+- [x] Yola snap eşiği **50 m** (ötesi reddedilir), aykırı değer uyarı eşiği **5 km** (uyarır, engellemez)
 - [x] Adres değişikliği günlük limiti ve maliyet artışı eşiği — alıcı başına günde 2 değişiklik; taşınan durak kalan turu %15'ten fazla pahalılaştırırsa firmaya erteleme önerilir (`routewise.reroute.*`)
-- [ ] Servis süresi: sabit mi, paket tipine göre mi?
-- [ ] Araç filosu seed içeriği (kaç araç, hangi kapasite/tüketim değerleri)
+- [x] Servis süresi — kargo başına alan (`service_time_min`, varsayılan 5 dk); paket tipi modeli yok
+- [x] Araç filosu seed içeriği — 3 dizel araç: 1.200 kg / 9,5 L, 1.500 kg / 11,2 L, 800 kg / 7,8 L
+  (100 km'de); günlük sabit gider 250 / 250 / 200 TL
+
+## 16. Veri Modeli
+
+Şema yalnızca Liquibase ile yönetilir (`backend/src/main/resources/db/changelog`, 001–039);
+Hibernate şemaya dokunmaz (`ddl-auto: none`). Yol grafı tabloları (`ways`,
+`ways_vertices_pgr`) osm2pgrouting ile yüklenir, changelog'un parçası değildir.
+
+```mermaid
+erDiagram
+    users ||--o| couriers : ""
+    users ||--o| recipients : ""
+    recipients ||--o{ addresses : ""
+    recipients ||--o{ shipments : ""
+    addresses ||--o{ shipments : ""
+    depots ||--o{ vehicles : ""
+    depots ||--o{ delivery_plans : ""
+    delivery_plans ||--o{ optimization_runs : ""
+    optimization_runs ||--o{ routes : ""
+    vehicles ||--o{ routes : ""
+    couriers ||--o{ routes : ""
+    routes ||--o{ route_stops : ""
+    shipments ||--o{ route_stops : ""
+    routes ||--o{ reroute_events : ""
+    routes ||--o{ postpone_suggestions : ""
+    route_stops ||--o{ postpone_suggestions : ""
+    experiments ||--o{ comparisons : ""
+    delivery_plans ||--o{ comparisons : ""
+    comparisons ||--o{ path_comparison_runs : ""
+    comparisons ||--o{ tour_comparison_runs : ""
+    users ||--o{ notifications : ""
+    users ||--o{ refresh_tokens : ""
+```
+
+| Alan | Tablolar | Önemli kurallar |
+|---|---|---|
+| Kimlik | `users`, `couriers`, `recipients`, `refresh_tokens` | e-posta tekil; refresh token tek kullanımlık, dönüşümlü (`jti` tekil) |
+| Adres | `addresses`, `service_areas` | `DOGRULANDI` ise doğrulayan ve zaman zorunlu; yola snap edilen düğüm `snapped_node_id`; hizmet alanı PostGIS poligonu |
+| Kargo | `shipments` | `ERTELENDI` ise `postponed_to` zorunlu; servis süresi ve öncelik kargo başına |
+| Filo | `depots`, `vehicles`, `cost_parameters` | maliyet parametresi `effective_from` ile sürümlü; plan gününde geçerli olan kullanılır |
+| Planlama | `delivery_plans`, `optimization_runs`, `routes`, `route_stops` | depo + gün başına tek plan; plan başına **en fazla bir uygulanan koşu** (kısmi tekil indeks); durak sırası rota içinde tekil, transaction sonunda denetlenir (yeniden sıralamada takas) |
+| Yeniden rotalama | `reroute_events`, `postpone_suggestions` | her yeniden rotalama bir satır (eski sıra / yeni maliyet, değişiklik JSON'u); durak başına tek açık öneri (kısmi tekil indeks) |
+| Matris | `distance_matrix_cache` | anahtar düğüm kümesinin SHA-256'sı (Python ile aynı tanım); ulaşılamaz hücre yazılmaz |
+| Karşılaştırma | `comparisons`, `path_comparison_runs`, `tour_comparison_runs`, `experiments` | karşılaştırmanın tam sonucu JSON'da (ekran yeniden çizer), algoritma başına metrik satırda (analiz okur); deney senaryoları tohumla yeniden üretilebilir |
+| Bildirim | `notifications` | tür: ETA, ERTELEME, DOGRULAMA, ROTA_DEGISTI; metin ekranda kurulur, sunucu veriyi saklar |
+
+Ölçüm verisi (`optimization_runs`, `reroute_events`, karşılaştırma tabloları) bir kez yazılır,
+güncellenmez: raporlar ve anlamlılık testleri geçmişin olduğu gibi kalmasına dayanır.

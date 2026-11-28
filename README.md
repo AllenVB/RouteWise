@@ -117,6 +117,17 @@ docker compose up -d
 > Sebebi bu makinede 8080–8086 aralığının başka bir projeye ait olmasıdır.
 > `infra/.env` içindeki `BACKEND_PORT` ile değiştirilebilir.
 
+### Demo hesapları
+
+Yalnızca yerel geliştirme içindir (`010-auth.sql`, test bağlamında yüklenmez). Üç hesabın parolası
+aynıdır: `RouteWise!Dev2026`. Gerçek bir kurulumda ilk açılışta değiştirilmelidir.
+
+| Rol | E-posta | Ana ekran |
+|---|---|---|
+| Firma | `firma@routewise.local` | Kargolar, adres doğrulama, planlama, karşılaştırma, raporlar |
+| Kurye | `kurye@routewise.local` | Bugünkü rota, durak, rota değişiklikleri |
+| Alıcı | `alici@routewise.local` | Kargolarım, adreslerim, bildirimler |
+
 ### Doğrulama
 
 ```bash
@@ -143,6 +154,26 @@ Gradle yüklü değilse Docker içinden:
 cd backend && docker run --rm -v "$(pwd):/src" -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -w /src gradle:8.12-jdk21 gradle check --no-daemon
 ```
 
+## Ekranlar
+
+Yerel ortamda gerçek Bandırma yol grafı ve demo verisiyle alınmıştır.
+
+**Algoritma karşılaştırması — yol bulma (F8).** Haritada iki nokta seçilir; Dijkstra, A*, BFS
+ve DFS aynı düğüm çiftinde koşar. Mor çizgi DFS'in bulduğu ilk yoldur: 4,8 km'lik yolculuk için
+123 km dolanır.
+
+![Yol bulma karşılaştırması](docs/screenshots/f8-yol-bulma.jpg)
+
+**Deney — anlamlılık testi (F8).** Tohumdan üretilen 30 senaryoda RouteWise kanıtlı optimumu
+30/30 buldu; geliş sırası, en yakın komşu ve Clarke-Wright karşısında farklar anlamlı.
+
+![Deney paneli](docs/screenshots/f8-deney.jpg)
+
+**Tasarruf raporları (F9).** Sevk edilen planlar, aynı kargoların geliş sırasıyla karşılaştırılır;
+Excel ve PDF olarak indirilir.
+
+![Tasarruf raporları](docs/screenshots/f9-raporlar.jpg)
+
 ## Proje yapısı
 
 ```
@@ -157,7 +188,9 @@ docs/         mimari, yol planı, analiz dokümanları
 
 | Doküman | İçerik |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Sistem mimarisi — 15 bölüm |
+| [docs/architecture.md](docs/architecture.md) | Sistem mimarisi — 16 bölüm, veri modeli dahil |
+| [docs/known-limitations.md](docs/known-limitations.md) | Bilinen eksikler ve gelecek çalışma |
+| [docs/demo-scenario.md](docs/demo-scenario.md) | Sunum için demo senaryosu ve demo günü verisi (`infra/demo/demo-day.sql`) |
 | [docs/roadmap.md](docs/roadmap.md) | Geliştirme yol planı — 8 faz, 14–18 hafta |
 | [docs/api-contract.md](docs/api-contract.md) | API sözleşmesi — uçlar, hata kodları, yetki matrisi |
 | [docs/RouteWise-Ekran-Wireframe.pdf](docs/RouteWise-Ekran-Wireframe.pdf) | 19 ekranlık arayüz wireframe |

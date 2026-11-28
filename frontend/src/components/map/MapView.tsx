@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+
+// maplibre-gl 6+: bundler altında worker adresi kendiliğinden bulunamaz. Verilmezse GeoJSON
+// kaynakları (rota çizgileri) hiçbir hata vermeden boş kalır; raster altlık ise çizilmeye
+// devam ettiği için harita "çalışıyor" görünür.
+maplibregl.setWorkerUrl(workerUrl);
 
 /**
  * MapLibre sarmalayıcısı. Harita React dışı bir sistemdir; efektler onu
