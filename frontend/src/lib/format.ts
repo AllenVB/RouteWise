@@ -32,6 +32,15 @@ export function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 }
 
+/**
+ * Bugünse yalnızca saat, değilse tarih + saat (depo saatiyle). Alıcının listesi günleri karıştırır:
+ * geçen haftanın tahmini "23:54" bugünün saati sanılmasın.
+ */
+export function formatWhen(iso: string, now: Date = new Date()): string {
+  const day = todayInDepot(new Date(iso));
+  return day === todayInDepot(now) ? formatClock(iso) : `${formatDate(day)} ${formatClock(iso)}`;
+}
+
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
 }

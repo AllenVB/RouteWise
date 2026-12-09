@@ -26,8 +26,9 @@ describe('recipient screens', () => {
       ])));
       renderAt('/alici/kargolar', <MyShipmentsPage />);
 
-      expect(await screen.findByText('Tahmini teslim 08:25')).toBeInTheDocument();
-      expect(screen.getByText('Teslim edildi · 08:31')).toBeInTheDocument();
+      // Başka günün saati tarihiyle yazılır: "08:25" bugünün saati sanılmasın.
+      expect(await screen.findByText('Tahmini teslim 03.11.2026 08:25')).toBeInTheDocument();
+      expect(screen.getByText('Teslim edildi · 03.11.2026 08:31')).toBeInTheDocument();
       expect(screen.getByText('Henüz planlanmadı')).toBeInTheDocument();
     });
 
@@ -112,7 +113,7 @@ describe('recipient screens', () => {
       it('should not offer postponing a delivered shipment', async () => {
         renderDetail({ status: 'TESLIM_EDILDI', stopStatus: 'TESLIM_EDILDI', actualArrival: '2026-11-03T05:31:00Z' });
 
-        expect(await screen.findByText('Teslim edildi · 08:31')).toBeInTheDocument();
+        expect(await screen.findByText('Teslim edildi · 03.11.2026 08:31')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Başka gün gelsin' })).not.toBeInTheDocument();
       });
     });
