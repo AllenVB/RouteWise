@@ -97,6 +97,30 @@ describe('SavingsPage (F9)', () => {
     expect(revokeUrl).toHaveBeenCalledWith('blob:rapor');
   });
 
+  it('should download the thesis bundle as a zip, with a fallback name when the server gives none', async () => {
+    let asked = '';
+    server.use(
+      http.get('/api/v1/analytics/savings', () => HttpResponse.json(monthly)),
+      http.get('/api/v1/analytics/export', ({ request }) => {
+        asked = new URL(request.url).search;
+        return new HttpResponse(new Uint8Array([80, 75, 3, 4]), { headers: { 'Content-Type': 'application/zip' } });
+      }),
+    );
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:tez'), revokeObjectURL: vi.fn() }));
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    const user = userEvent.setup();
+    renderAt('/firma/raporlar', <SavingsPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Tez paketi (ZIP)' }));
+
+    expect(await screen.findByText('routewise-tez.zip indirildi.')).toBeInTheDocument();
+    expect(asked).toBe('?period=MONTH&format=THESIS');
+    expect(saved).toEqual(['routewise-tez.zip']);
+  });
+
   it('should show why a report could not be built', async () => {
     server.use(
       http.get('/api/v1/analytics/savings', () => HttpResponse.json(monthly)),

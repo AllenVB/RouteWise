@@ -170,7 +170,9 @@ ve DFS aynı düğüm çiftinde koşar. Mor çizgi DFS'in bulduğu ilk yoldur: 4
 ![Deney paneli](docs/screenshots/f8-deney.jpg)
 
 **Tasarruf raporları (F9).** Sevk edilen planlar, aynı kargoların geliş sırasıyla karşılaştırılır;
-Excel ve PDF olarak indirilir.
+Excel ve PDF olarak indirilir. **Tez paketi (ZIP)** aynı veriyi tez raporuna hazır verir: başlıksız
+şekiller (PNG 300 dpi + SVG), tablolar (Türkçe Excel'e uygun CSV + LaTeX booktabs), sonuç cümleleri ve
+şekil/tablo altyazıları (`sonuclar.md`).
 
 ![Tasarruf raporları](docs/screenshots/f9-raporlar.jpg)
 

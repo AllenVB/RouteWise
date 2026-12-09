@@ -38,7 +38,9 @@ public class AnalyticsService {
 
     public enum Format {
         XLSX("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-        PDF("pdf", "application/pdf");
+        PDF("pdf", "application/pdf"),
+        /** Thesis bundle: figures (PNG 300 dpi + SVG), CSV and LaTeX tables, results text. */
+        THESIS("zip", "application/zip");
 
         public final String extension;
         public final String mediaType;
@@ -94,7 +96,8 @@ public class AnalyticsService {
                     experiment);
         });
         byte[] file = optimizer.exportReport(req);
-        String name = "routewise-rapor-%s-%s.%s".formatted(r.from(), r.to(), format.extension);
+        String name = "routewise-%s-%s-%s.%s".formatted(format == Format.THESIS ? "tez" : "rapor", r.from(), r.to(),
+                format.extension);
         return new Report(name, format.mediaType, file);
     }
 

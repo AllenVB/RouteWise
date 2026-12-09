@@ -146,3 +146,90 @@ class TestTurkishNumbers:
         assert pct(24.8) == "%24,8"
         assert pct(-14.47, 2) == "-%14,47"
         assert pct(None) == "—"
+
+
+class TestThesisBundle:
+    """Faz 7 görev 5 — tez paketi: şekiller, tablolar, sonuç metni."""
+
+    def _zip(self, **extra):
+        import zipfile
+        r = export("THESIS", **extra)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"] == "application/zip"
+        return zipfile.ZipFile(io.BytesIO(r.content)), r.content
+
+    def test_tum_veriyle_uc_sekil_dort_tablo(self):
+        z, _ = self._zip()
+        names = set(z.namelist())
+        for slug in ("sekil-1-donemsel-tasarruf", "sekil-2-yol-bulma", "sekil-3-deney-sapma"):
+            assert {f"sekiller/{slug}.png", f"sekiller/{slug}.svg"} <= names
+        assert z.read("sekiller/sekil-1-donemsel-tasarruf.png").startswith(b"\x89PNG")
+        assert b"<svg" in z.read("sekiller/sekil-3-deney-sapma.svg")
+        assert {f"tablolar/{t}.csv" for t in ("tablo-1-donemsel-tasarruf", "tablo-2-yol-bulma",
+                                              "tablo-3-deney-algoritmalar", "tablo-4-anlamlilik")} <= names
+        assert {"BENIOKU.md", "sonuclar.md", "tablolar/tablolar.tex"} <= names
+
+    def test_sekillerde_baslik_yok_altyazi_metinde(self):
+        from app.analysis import figures
+        from app.analysis.thesis import _untitled
+        fig = _untitled(figures.experiment_figure({"NAIVE": [1.0, 2.0]}))
+        assert all(fig.axes[0].get_title(loc=loc) == "" for loc in ("left", "center", "right"))
+
+    def test_png_300_dpi(self):
+        from PIL import Image
+        z, _ = self._zip()
+        dpi = Image.open(io.BytesIO(z.read("sekiller/sekil-2-yol-bulma.png"))).info["dpi"]
+        assert round(dpi[0]) == 300
+
+    def test_csv_turkce_excel_bicimi(self):
+        z, _ = self._zip()
+        raw = z.read("tablolar/tablo-1-donemsel-tasarruf.csv")
+        assert raw.startswith(b"\xef\xbb\xbf")         # UTF-8 BOM: Excel Türkçe karakterleri doğru açar
+        lines = raw.decode("utf-8-sig").splitlines()
+        assert lines[0].split(";")[0] == "Dönem başı"
+        # kasım: naive 1600, uygulanan 1340, tasarruf 260, %16,25
+        assert lines[1].split(";") == ["01.11.2026", "3", "30", "1600", "1340", "260", "16,25", "16,25"]
+        p = z.read("tablolar/tablo-4-anlamlilik.csv").decode("utf-8-sig").splitlines()[1].split(";")
+        assert p[:3] == ["RouteWise", "Geliş sırası", "30"] and p[6] == "< 0,0001" and p[8] == "evet"
+        algs = z.read("tablolar/tablo-2-yol-bulma.csv").decode("utf-8-sig").splitlines()
+        assert [a.split(";")[0] for a in algs[1:]] == ["Dijkstra", "DFS"]
+
+    def test_latex_kacisli_ve_booktabs(self):
+        z, _ = self._zip()
+        tex = z.read("tablolar/tablolar.tex").decode()
+        assert tex.count(r"\begin{table}") == 4 and r"\toprule" in tex
+        # 8, 7 ve 9 sütunlu tablolar metin genişliğine küçültülür; 6 sütunlu olduğu gibi sığar.
+        assert tex.count(r"\resizebox{\linewidth}{!}{%") == 3 and tex.count(r"\end{tabular}}") == 3
+        assert r"Sapma medyan (\%)" in tex and r"$\alpha$ = 0,05" in tex
+        assert "1.600,00" in tex                  # Türkçe sayı
+
+    def test_latex_ozel_karakter_kacisi(self):
+        from app.analysis.thesis import _tex
+        assert _tex("GREEDY_NN %5 & #1") == r"GREEDY\_NN \%5 \& \#1"
+
+    def test_sonuc_metni_sayilari_girdiden(self):
+        z, _ = self._zip()
+        md = z.read("sonuclar.md").decode()
+        assert "5 planda (50 teslimat)" in md and "360,00 TL (%16,4) tasarruf" in md
+        assert "DFS (ilk bulduğu yol) en kısa yoldan medyan %890,6, en kötü %6.502,6 sapmıştır (3 koşu)." in md
+        assert EXPERIMENT["claim"] in md
+        assert "RouteWise ile Geliş sırası karşılaştırıldığında: 30 senaryodan 30 tanesinde aday daha ucuz" in md
+        assert "Wilcoxon işaretli sıra testi p < 0,0001" in md
+        assert "**Şekil 3**" in md and "**Tablo 4**" in md
+
+    def test_eski_iddia_cumlesindeki_p_duzeltilir(self):
+        old = {**EXPERIMENT, "claim": "Geliş sırası karşısında anlamlı ölçüde daha ucuz (Wilcoxon p = < 0,0001, n = 30)."}
+        z, _ = self._zip(experiment=old)
+        md = z.read("sonuclar.md").decode()
+        assert "(Wilcoxon p < 0,0001, n = 30)" in md and "p = <" not in md
+
+    def test_veri_yoksa_sekil_tablo_yok_metin_var(self):
+        z, _ = self._zip(rows=[], pathStats=[], experiment=None)
+        assert sorted(z.namelist()) == ["BENIOKU.md", "sonuclar.md"]
+        assert "Bu aralıkta sevk edilmiş plan yok." in z.read("sonuclar.md").decode()
+        assert "Şekil yok: veri yok." in z.read("BENIOKU.md").decode()
+
+    def test_ayni_girdi_ayni_zip(self):
+        _, a = self._zip()
+        _, b = self._zip()
+        assert a == b

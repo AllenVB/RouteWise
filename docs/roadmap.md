@@ -676,7 +676,10 @@ Projenin en görünür çıktısı: algoritma karşılaştırması, tasarruf ana
    deney panelinde α 0,05 yerine 0,1 yazıyordu
 4. ✅ `architecture.md` son hâli — §16 Veri Modeli (ilişki diyagramı, alan alan kurallar), güvenlik
    önlemlerinin gerçek değerleri, test stratejisinde coverage ve lint, açık kararlar kapatıldı
-5. Tez raporu: matplotlib figürleri, tablolar, sonuç bölümü
+5. Tez raporu: matplotlib figürleri, tablolar, sonuç bölümü — figür, tablo ve sonuç metni
+   üretimi hazır: Raporlar → **Tez paketi (ZIP)** (`python/app/analysis/thesis.py`; şekiller PNG 300 dpi
+   + SVG, tablolar CSV + LaTeX, `sonuclar.md`'de sonuç cümleleri ve altyazılar; aynı girdi aynı ZIP).
+   Bulunan hata düzeltildi: deney iddia cümlesi "p = < 0,0001" yazıyordu. Raporun yazımı senin elinde
 6. Sunum hazırlığı + demo senaryosu provası — `docs/demo-scenario.md` ve tekrar çalıştırılabilir demo
    günü verisi (`infra/demo/demo-day.sql`); akış API üzerinden baştan sona provalandı (27.11.2026).
    Canlı sunum provası senin elinde

@@ -21,6 +21,8 @@ const shortDate = (iso: string) => iso.split('-').reverse().join('.');
  * aynı kargoların geliş sırası (naive) çözümüyle karşılaştırılır. Dönem yüzdesi
  * toplamlardan hesaplanır (ağırlıklı); plan yapılmamış dönem listede yer almaz.
  */
+const formatLabel: Record<Format, string> = { XLSX: 'Excel indir', PDF: 'PDF indir', THESIS: 'Tez paketi (ZIP)' };
+
 export function SavingsPage() {
   const [range, setRange] = useState<Range>({ period: 'MONTH', from: '', to: '' });
   const savings = useSavings(range);
@@ -72,10 +74,11 @@ export function SavingsPage() {
               </dl>
             )}
             <div className="row">
-              {(['XLSX', 'PDF'] as const).map((f: Format) => (
+              {(['XLSX', 'PDF', 'THESIS'] as const).map((f: Format) => (
                 <button key={f} type="button" disabled={download.isPending}
+                  title={f === 'THESIS' ? 'Şekiller (PNG 300 dpi, SVG), tablolar (CSV, LaTeX) ve sonuç metni' : undefined}
                   onClick={() => download.mutate({ range, format: f })}>
-                  {f === 'XLSX' ? 'Excel indir' : 'PDF indir'}
+                  {formatLabel[f]}
                 </button>
               ))}
               {download.isPending && <span className="muted" role="status">Rapor hazırlanıyor…</span>}

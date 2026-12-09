@@ -18,6 +18,7 @@ from ..analysis.aggregate import Period, PlanRow, aggregate, total
 from ..analysis.export import ExperimentReport, ReportData, to_pdf, to_xlsx
 from ..analysis.scenarios import tour_scenario
 from ..analysis.significance import paired_test
+from ..analysis.thesis import to_thesis_zip
 from ..matrix.builder import build_matrix
 from ..schemas.analysis import (
     BucketOut,
@@ -110,7 +111,7 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 @router.post("/reports/export")
 def reports_export(req: ExportRequest) -> Response:
-    """Excel (5 sayfa) ya da PDF; gövde dosyanın kendisidir."""
+    """Excel (5 sayfa), PDF ya da tez paketi (ZIP); gövde dosyanın kendisidir."""
     e = req.experiment
     data = ReportData(
         period=Period(req.period), date_from=req.date_from, date_to=req.date_to, generated_at=req.generated_at,
@@ -123,4 +124,6 @@ def reports_export(req: ExportRequest) -> Response:
     )
     if req.format == "XLSX":
         return Response(content=to_xlsx(data), media_type=XLSX)
+    if req.format == "THESIS":
+        return Response(content=to_thesis_zip(data), media_type="application/zip")
     return Response(content=to_pdf(data), media_type="application/pdf")
