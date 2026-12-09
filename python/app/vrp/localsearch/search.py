@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 
-from . import exchange, or_opt, relocate, two_opt
+from . import exchange, or_opt, relocate, two_opt, two_opt_star, vehicle_swap
 from .state import Changes, RouteSet
 
 Neighborhood = Callable[[RouteSet], Iterator[Changes]]
@@ -24,6 +24,8 @@ OPERATORS: tuple[Neighborhood, ...] = (
     relocate.neighbors,
     exchange.neighbors,
     or_opt.neighbors,
+    two_opt_star.neighbors,
+    vehicle_swap.neighbors,
 )
 
 # Kayan nokta gürültüsüyle sonsuz döngüye girmemek için anlamlı iyileştirme eşiği.

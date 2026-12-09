@@ -7,6 +7,11 @@ RouteWise — projenin kendi algoritması (mimari §8).
 Karşılaştırılan yöntemlerin çözümleri başlangıç olarak kullanıldığından ve
 sonraki adımlar yalnızca iyileştirdiğinden RouteWise hiçbirinden pahalı çıkmaz.
 
+Hamleler: 2-opt, relocate, exchange, Or-opt, 2-opt* (kuyruk takası), araç takası
+(karışık filoda rotayı ekonomik araca geçirme); SA ayrıca boz ve yeniden kur
+kullanır. Karışık filolu 80 duraklı örneklerde son üçü maliyeti ortalama ~%1,4
+düşürdü (aynı iterasyon bütçesi).
+
 Sıcak başlangıç (önceki uygulanan koşu verilirse) bilerek **az** iyileştirir:
 önceki duraklar kendi araçlarında ve sıralarında kalır, yeni duraklar en ucuz
 olurlu konuma eklenir ve yerel arama yalnızca yeni durak alan rotalarda, rota

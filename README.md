@@ -43,11 +43,17 @@ bitsin" rota başına tek bir süre üst sınırıdır.
 Hazır çözücü (OR-Tools vb.) kullanılmaz; algoritma projeye özgü geliştirilir:
 
 ```
-Clarke-Wright savings  →  2-opt · relocate · exchange · Or-opt  →  simulated annealing
-   (başlangıç çözümü)            (yerel arama)                (tohumlanmış, sıcak başlangıçlı)
+Clarke-Wright · en yakın komşu · geliş sırası  →  yerel arama  →  simulated annealing  →  yerel arama
+        (çok başlangıçlı; en iyisi seçilir)                       (tohumlanmış)            (cilalama)
 ```
 
-Her hamlede kapasite ve maksimum rota süresi olurluluğu kontrol edilir.
+Yerel arama hamleleri: 2-opt, relocate, exchange, Or-opt, **2-opt\*** (iki rotanın
+kuyruk takası) ve **araç takası** (karışık filoda rotayı ekonomik araca geçirir).
+Simulated annealing bunlara ek olarak **boz ve yeniden kur** (yakın durak grubunu söküp
+en ucuz yerlere yeniden ekleme) hamlesini kullanır. Hedef seçilebilir: maliyet, süre ya da
+ikisi birlikte. Karşılaştırılan yöntemlerin çözümleri başlangıç olduğu için RouteWise seçilen
+hedefte hiçbirinden kötü çıkmaz. Her hamlede kapasite ve maksimum rota süresi olurluluğu
+kontrol edilir.
 
 Çözüm kalitesi iki referansa karşı ölçülür: her koşuda hesaplanan **naive baseline**'a
 göre tasarruf yüzdesi, ve küçük örneklerde **DFS-exhaustive** ile bulunan gerçek

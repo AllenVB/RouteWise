@@ -22,14 +22,18 @@ import math
 import random
 from dataclasses import dataclass
 
-from ..localsearch import exchange, or_opt, relocate, two_opt
+from ..localsearch import exchange, or_opt, relocate, two_opt, two_opt_star, vehicle_swap
 from ..localsearch.state import RouteSet
+from . import ruin_recreate
 
 RANDOM_OPERATORS = (
     two_opt.random_neighbor,
     relocate.random_neighbor,
     exchange.random_neighbor,
     or_opt.random_neighbor,
+    two_opt_star.random_neighbor,
+    vehicle_swap.random_neighbor,
+    ruin_recreate.random_neighbor,
 )
 
 

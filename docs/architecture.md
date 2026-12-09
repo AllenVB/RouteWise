@@ -254,10 +254,11 @@ Hazır çözücü (OR-Tools vb.) kullanılmaz.
 
 | Aşama | Yöntem |
 |---|---|
-| Başlangıç çözümü | **Clarke-Wright savings** (kapasite ve süre farkında) |
+| Başlangıç çözümü | **Çok başlangıçlı**: Clarke-Wright savings, en yakın komşu, geliş sırası — her biri yerel aramayla iyileştirilir, en iyisi seçilir |
 | Yerel arama — rota içi | **2-opt** |
-| Yerel arama — rotalar arası | **relocate, exchange, Or-opt** |
-| Metasezgisel | **Simulated annealing** (tohumlanmış, sıcak başlangıçlı) |
+| Yerel arama — rotalar arası | **relocate, exchange, Or-opt, 2-opt\*** (kuyruk takası), **araç takası** (karışık filo) |
+| Metasezgisel | **Simulated annealing** (tohumlanmış, sıcak başlangıçlı); ek büyük komşuluk: **boz ve yeniden kur** |
+| Hedef | maliyet (varsayılan), süre ya da ikisi birlikte (rakiplerin en iyisine göre yüzde, eşit ağırlık) |
 | Olurluluk | her hamlede kapasite ve maksimum rota süresi kontrol edilir |
 
 Zaman penceresi kapsam dışı olduğu için savings ve 2-opt geçerlidir: simetrik matriste
