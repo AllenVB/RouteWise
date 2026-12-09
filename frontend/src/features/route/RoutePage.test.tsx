@@ -54,12 +54,14 @@ describe('RoutePage', () => {
   let opened: boolean;
   /** Sunucudaki koşular, yeniden eskiye; son optimize edilen uygulanır. */
   let saved: object[];
+  let bodies: object[];
 
   beforeEach(() => {
     signedInAs('COMPANY');
     asked = [];
     opened = false;
     saved = [];
+    bodies = [];
     server.use(
       http.get('/api/v1/shipments', () => HttpResponse.json(page(orders))),
       http.get('/api/v1/plans', () => (opened ? HttpResponse.json(plan)
@@ -67,7 +69,9 @@ describe('RoutePage', () => {
       http.post('/api/v1/plans', () => { opened = true; return HttpResponse.json(plan, { status: 201 }); }),
       http.get('/api/v1/plans/3/runs', () => HttpResponse.json(saved)),
       http.post('/api/v1/plans/3/optimize', async ({ request }) => {
-        const { algorithm } = (await request.json()) as { algorithm: string };
+        const body = (await request.json()) as { algorithm: string };
+        bodies.push(body);
+        const { algorithm } = body;
         asked.push(algorithm);
         const r = RESULTS[algorithm]!;
         saved = [summary(r, true), ...saved.map((x) => ({ ...x, isApplied: false }))];
@@ -106,6 +110,61 @@ describe('RoutePage', () => {
     expect(screen.getByText(/En düşük maliyet RouteWise'ın/)).toHaveTextContent('3 yöntemin hepsinden');
     expect(screen.getByText('rastgele rotaya göre tasarruf')).toBeInTheDocument();
     expect(screen.getByLabelText('Durak sırası')).toHaveTextContent('Adres 1Adres 2');
+    // Hedef yalnızca RouteWise'a gider; varsayılan maliyet + süre birlikte (dengeli).
+    expect(bodies.slice(1)).toEqual([{ algorithm: 'GREEDY_NN' }, { algorithm: 'SAVINGS' }, { algorithm: 'ROUTEWISE', goal: 'BALANCED' }]);
+  });
+
+  it('should send the time goal when only time is ticked and say when it is the fastest', async () => {
+    opened = true;
+    saved = [summary(RESULTS.NAIVE!, true)];
+    const user = userEvent.setup();
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    await user.click(await screen.findByRole('checkbox', { name: /Maliyet/ }));
+    expect(screen.getByRole('checkbox', { name: /Süre/ })).toBeDisabled();   // en az biri seçili kalır
+    await user.click(screen.getByRole('button', { name: '2. Optimize et' }));
+
+    await screen.findByRole('table', { name: 'Süre tablosu' });
+    expect(bodies.at(-1)).toEqual({ algorithm: 'ROUTEWISE', goal: 'TIME' });
+    expect(screen.getByText(/En kısa süre RouteWise'ın/)).toHaveTextContent('3 yöntemin hepsinden');
+  });
+
+  it('should send the cost goal when only cost is ticked', async () => {
+    opened = true;
+    saved = [summary(RESULTS.NAIVE!, true)];
+    const user = userEvent.setup();
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    await user.click(await screen.findByRole('checkbox', { name: /Süre/ }));
+    await user.click(screen.getByRole('button', { name: '2. Optimize et' }));
+
+    await screen.findByRole('table', { name: 'Maliyet tablosu' });
+    expect(bodies.at(-1)).toEqual({ algorithm: 'ROUTEWISE', goal: 'COST' });
+  });
+
+  it('should credit the balanced result when RouteWise trades a little time for a bigger cost cut', async () => {
+    opened = true;
+    // RouteWise: rakiplerin en ucuzundan %10 ucuz, en hızlısından %2 yavaş.
+    saved = [
+      summary({ ...RESULTS.ROUTEWISE!, totalCostTry: 684, totalDurationS: 5814 }, true),
+      summary({ ...RESULTS.SAVINGS!, totalCostTry: 760, totalDurationS: 5700 }, false),
+    ];
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    await screen.findByRole('table', { name: 'Süre tablosu' });
+    expect(screen.getByText(/birlikte değerlendirildiğinde en iyi sonuç RouteWise'ın/)).toBeInTheDocument();
+    expect(screen.queryByText(/En kısa süre/)).not.toBeInTheDocument();
+  });
+
+  it('should show a negative gain honestly when another method is faster', async () => {
+    opened = true;
+    saved = [summary(RESULTS.ROUTEWISE!, true), summary({ ...RESULTS.SAVINGS!, totalDurationS: 5100 }, false)];
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    const times = await screen.findByRole('table', { name: 'Süre tablosu' });
+    expect(within(times).getByText('Clarke-Wright').closest('tr')).toHaveTextContent('−5 dk');
+    expect(screen.queryByText(/En kısa süre/)).not.toBeInTheDocument();
+    expect(screen.getByText(/En düşük maliyet RouteWise'ın/)).toBeInTheDocument();
   });
 
   it('should show the saved comparison after a reload', async () => {

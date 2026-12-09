@@ -86,10 +86,12 @@ def solve(
     if not algorithm.seeded:
         seed = None
 
+    # Hedef (maliyet / süre) yalnızca RouteWise'ın aramasını yönlendirir.
+    as_compared = problem.with_goal("COST")
     builders: dict[Algorithm, Callable[[], list[list[int]]]] = {
-        Algorithm.NAIVE: lambda: naive_fleet(problem, routable),
-        Algorithm.GREEDY_NN: lambda: nearest_neighbor_fleet(problem, routable),
-        Algorithm.SAVINGS: lambda: savings(problem, routable),
+        Algorithm.NAIVE: lambda: naive_fleet(as_compared, routable),
+        Algorithm.GREEDY_NN: lambda: nearest_neighbor_fleet(as_compared, routable),
+        Algorithm.SAVINGS: lambda: savings(as_compared, routable),
         Algorithm.ROUTEWISE: lambda: routewise(problem, routable, seed or 0, anneal, warm_start).routes,
     }
 

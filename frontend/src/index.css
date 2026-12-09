@@ -104,3 +104,8 @@ tr.selectable:hover, tr.selected { background: var(--info-bg); }
 
 /* Yalnızca ekran okuyucu: grafiklerin değer listesi gibi görsel olmayan karşılıklar. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Rota sayfası: RouteWise hedef seçimi */
+fieldset.goal { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+fieldset.goal legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+.goal-option { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }

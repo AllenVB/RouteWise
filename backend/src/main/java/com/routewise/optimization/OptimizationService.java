@@ -118,6 +118,11 @@ public class OptimizationService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED,
                     "Tohum ve sıcak başlangıç yalnızca ROUTEWISE ile kullanılabilir.");
         }
+        Goal goal = r.goal() == null ? Goal.COST : r.goal();
+        if (!algorithm.isSeeded() && goal != Goal.COST) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "Hedef seçimi yalnızca ROUTEWISE ile kullanılabilir.");
+        }
 
         DeliveryPlan plan = plans.findById(planId).orElseThrow(() -> ApiException.notFound("Plan"));
         requireOptimizable(plan);
@@ -160,13 +165,14 @@ public class OptimizationService {
                 r.randomSeed(),
                 warm,
                 depot.getMaxRouteDurationMin() * 60.0,
-                null));
+                null,
+                goal.name()));
 
         // Rotalar depo açılışında, depo saat diliminde (İstanbul) yola çıkar.
         Instant departure = ZonedDateTime.of(plan.getPlanDate(), depot.getOpeningTime(), clock.getZone()).toInstant();
         OptimizeResponse response = tx.execute(status -> persist(planId, algorithm, result, c, departure));
-        log.info("plan {} optimize: {} {} TL / {} m, naive {} TL, {} arac, {} kargo disarida, tohum {}",
-                planId, algorithm, response.totalCostTry(), response.totalDistanceM(),
+        log.info("plan {} optimize: {} ({}) {} TL / {} m, naive {} TL, {} arac, {} kargo disarida, tohum {}",
+                planId, algorithm, goal, response.totalCostTry(), response.totalDistanceM(),
                 response.baseline() == null ? "-" : response.baseline().totalCostTry(), response.vehicleCount(),
                 response.excluded().size(), response.randomSeed());
         return response;

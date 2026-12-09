@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { MapView, type LngLat, type MapLine, type MapMarker } from '../../components/map/MapView';
@@ -29,6 +29,20 @@ export const strategyLabel: Record<string, string> = {
 const COMPARED: Algorithm[] = ['GREEDY_NN', 'SAVINGS', 'ROUTEWISE'];
 const TABLE_ORDER: Algorithm[] = ['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE'];
 
+/** RouteWise'ın küçülttüğü ölçü; diğer yöntemler bundan etkilenmez. */
+export type Goal = 'COST' | 'TIME' | 'BALANCED';
+type Criterion = 'cost' | 'time';
+const CRITERIA: { value: Criterion; label: string; hint: string }[] = [
+  { value: 'cost', label: 'Maliyet', hint: 'yakıt + sürücü + araç gideri' },
+  { value: 'time', label: 'Süre', hint: 'toplam rota süresi' },
+];
+
+/** İkisi birden seçiliyse dengeli: biraz uzun süre, daha büyük maliyet kazancıyla dengelenir (ya da tersi). */
+export function goalOf(picked: Record<Criterion, boolean>): Goal {
+  if (picked.cost && picked.time) return 'BALANCED';
+  return picked.time ? 'TIME' : 'COST';
+}
+
 /** Her yöntemin en yeni koşusu; yalnızca son adım "Optimize et" ise (uygulanan koşu RouteWise). */
 function comparedRuns(runs: RunSummary[]): RunSummary[] | null {
   const applied = runs.find((r) => r.isApplied);
@@ -47,6 +61,8 @@ function comparedRuns(runs: RunSummary[]): RunSummary[] | null {
 export function RoutePage() {
   const [params, setParams] = useSearchParams();
   const date = params.get('gun') ?? todayInDepot();
+  const [picked, setPicked] = useState<Record<Criterion, boolean>>({ cost: true, time: true });
+  const goal = goalOf(picked);
 
   const plan = usePlanForDate(date);
   const orders = useDayOrders(date);
@@ -65,7 +81,9 @@ export function RoutePage() {
       let last: OptimizeResponse | undefined;
       for (const algorithm of algorithms) {
         last = await api(`/plans/${p.id}/optimize`, {
-          method: 'POST', body: { algorithm }, schema: optimizeResponseSchema,
+          method: 'POST',
+          body: algorithm === 'ROUTEWISE' ? { algorithm, goal } : { algorithm },
+          schema: optimizeResponseSchema,
         });
       }
       await qc.invalidateQueries({ queryKey: ['plan', p.id, 'runs'] });
@@ -115,6 +133,25 @@ export function RoutePage() {
                 onClick={() => run.mutate(['NAIVE'])}>
                 1. Rota oluştur
               </button>
+              <fieldset className="goal" disabled={run.isPending}>
+                <legend>RouteWise neyi en aza indirsin?</legend>
+                {CRITERIA.map((c) => {
+                  const onlyOne = picked[c.value] && !picked[c.value === 'cost' ? 'time' : 'cost'];
+                  return (
+                    <label key={c.value} className="goal-option">
+                      {/* En az biri seçili kalır: tek seçiliyken onu kaldırmak kapalı. */}
+                      <input type="checkbox" checked={picked[c.value]} disabled={onlyOne}
+                        onChange={(e) => setPicked({ ...picked, [c.value]: e.target.checked })} />
+                      <span><b>{c.label}</b> <span className="muted">— {c.hint}</span></span>
+                    </label>
+                  );
+                })}
+                <span className="muted">
+                  {goal === 'BALANCED'
+                    ? 'İkisi birlikte: süre biraz uzayabilir, maliyet onu fazlasıyla karşılıyorsa (ya da tersi) o çözüm seçilir.'
+                    : goal === 'COST' ? 'Yalnızca en düşük maliyet.' : 'Yalnızca en kısa süre.'}
+                </span>
+              </fieldset>
               <button type="button" className={built ? 'primary' : ''} disabled={run.isPending || !built}
                 onClick={() => run.mutate(COMPARED)}>
                 2. Optimize et
@@ -158,7 +195,7 @@ function Headline({ shown, naive }: { shown: RunSummary; naive: RunSummary | und
       <div className="stat"><b>{formatDuration(shown.totalDurationS)}</b><span>toplam süre · {shown.vehicleCount} araç</span></div>
       {isRw && naive && naive.totalCostTry !== null && shown.totalCostTry !== null && (
         <div className="stat">
-          <b>{formatTry(naive.totalCostTry - shown.totalCostTry)}</b>
+          <b>{formatTry(naive.totalCostTry - shown.totalCostTry)} · {signedDuration(naive.totalDurationS - shown.totalDurationS)}</b>
           <span>rastgele rotaya göre tasarruf</span>
         </div>
       )}
@@ -175,6 +212,13 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
   const others = rows.filter((r) => r !== rw);
   const costs = rows.map((r) => r.totalCostTry).filter((c): c is number => c !== null);
   const cheapest = rw.totalCostTry !== null && costs.every((c) => rw.totalCostTry! <= c + 0.005);
+  const fastest = rows.every((r) => rw.totalDurationS <= r.totalDurationS);
+  // Dengeli değerlendirme: her ölçü rakiplerin en iyisine göre yüzde; toplamı en küçük olan en iyi.
+  const rivalCost = Math.min(...others.map((r) => r.totalCostTry ?? Infinity));
+  const rivalTime = Math.min(...others.map((r) => r.totalDurationS));
+  const score = (r: RunSummary) => (r.totalCostTry ?? Infinity) / rivalCost + r.totalDurationS / rivalTime;
+  const bestBalanced = others.length > 0 && Number.isFinite(rivalCost) && rivalTime > 0
+    && others.every((r) => score(rw) <= score(r) + 1e-9);
   const costOf = (r: RunSummary) => (r.totalCostTry === null ? '—' : formatTry(r.totalCostTry));
   const name = (r: RunSummary) => (r === rw ? <b>{strategyLabel[r.algorithm]}</b> : strategyLabel[r.algorithm]);
   const sorted = [...others, rw];
@@ -186,6 +230,16 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
       {cheapest && (
         <div className="alert ok" role="status">
           En düşük maliyet RouteWise'ın: {costOf(rw)} — karşılaştırılan {others.length} yöntemin hepsinden ucuz ya da eşit.
+        </div>
+      )}
+      {fastest && (
+        <div className="alert ok" role="status">
+          En kısa süre RouteWise'ın: {formatDuration(rw.totalDurationS)} — karşılaştırılan {others.length} yöntemin hepsinden kısa ya da eşit.
+        </div>
+      )}
+      {!(cheapest && fastest) && bestBalanced && (
+        <div className="alert ok" role="status">
+          Maliyet ve süre birlikte değerlendirildiğinde en iyi sonuç RouteWise'ın.
         </div>
       )}
 
@@ -204,7 +258,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
                   <td className="nowrap">{formatKm(r.totalDistanceM)}</td>
                   <td>{r.vehicleCount}</td>
                   <td className="nowrap">{costOf(r)}</td>
-                  <td className="nowrap">{r === rw || gain === null ? '—' : `${formatTry(gain)}${pct(gain, r.totalCostTry ?? 0)}`}</td>
+                  <td className="nowrap">{r === rw || gain === null ? '—' : gain >= 0 ? `${formatTry(gain)}${pct(gain, r.totalCostTry ?? 0)}` : `−${formatTry(-gain)}`}</td>
                 </tr>
               );
             })}
@@ -233,8 +287,9 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
         </table>
       </div>
       <p className="muted">
-        Süre: araçların yolda ve teslimatta geçirdiği toplam süre. RouteWise en düşük maliyeti arar; maliyete sürücü saati
-        dahil olduğu için süre de çoğunlukla kısalır, ama her zaman en kısa olmayabilir.
+        Süre: araçların yolda ve teslimatta geçirdiği toplam süre. RouteWise seçilen hedefte tüm yöntemleri geçer; ikisi
+        birden seçiliyse maliyet ve süre, rakiplerin en iyisine göre yüzde olarak eşit ağırlıkla tartılır. Diğer ölçüde de çoğunlukla öndedir, ama güçlü bir yöntem o ölçüde daha iyi olabilir; tablo bunu
+        olduğu gibi gösterir. Negatif değer RouteWise'ın o ölçüde geride kaldığını gösterir.
       </p>
     </section>
   );
