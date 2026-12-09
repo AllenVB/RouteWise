@@ -1,0 +1,273 @@
+import { useMemo } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
+import { MapView, type LngLat, type MapLine, type MapMarker } from '../../components/map/MapView';
+import { api, ApiError } from '../../lib/apiClient';
+import {
+  excludedReasonLabel,
+  formatDate,
+  formatDuration,
+  formatKm,
+  formatNumber,
+  formatTry,
+  routeColor,
+  todayInDepot,
+} from '../../lib/format';
+import { optimizeResponseSchema, planSchema, type Algorithm, type OptimizeResponse, type RunDetail } from '../../types/api';
+import { useDayOrders } from '../orders/api';
+import { usePlanForDate, usePlanRuns, useRunDetail, type RunSummary } from '../planning/api';
+
+/** Tabloda ve haritada gösterilen adlar; "rastgele" başlangıç rotası siparişlerin geliş sırasıdır. */
+export const strategyLabel: Record<string, string> = {
+  NAIVE: 'Rastgele rota (geliş sırası)',
+  GREEDY_NN: 'En yakın komşu',
+  SAVINGS: 'Clarke-Wright',
+  ROUTEWISE: 'RouteWise',
+};
+
+/** Karşılaştırma sırası: RouteWise en son koşar, böylece günün uygulanan rotası o olur. */
+const COMPARED: Algorithm[] = ['GREEDY_NN', 'SAVINGS', 'ROUTEWISE'];
+const TABLE_ORDER: Algorithm[] = ['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE'];
+
+/** Her yöntemin en yeni koşusu; yalnızca son adım "Optimize et" ise (uygulanan koşu RouteWise). */
+function comparedRuns(runs: RunSummary[]): RunSummary[] | null {
+  const applied = runs.find((r) => r.isApplied);
+  if (applied?.algorithm !== 'ROUTEWISE') return null;
+  const rows = TABLE_ORDER.map((a) => runs.find((r) => r.algorithm === a))
+    .filter((r): r is RunSummary => r !== undefined);
+  return rows.length > 1 ? rows : null;
+}
+
+/**
+ * Gün seç → "Rota oluştur" siparişleri geliş sırasıyla (optimizasyonsuz) dağıtır →
+ * "Optimize et" diğer yöntemleri ve RouteWise'ı aynı siparişlerde koşturur; harita
+ * RouteWise'ı gösterir, alttaki tablolar ne kadar maliyet ve süre kazandırdığını.
+ * Sonuçlar planın kayıtlı koşularından okunur: sayfa yenilenince de görünür.
+ */
+export function RoutePage() {
+  const [params, setParams] = useSearchParams();
+  const date = params.get('gun') ?? todayInDepot();
+
+  const plan = usePlanForDate(date);
+  const orders = useDayOrders(date);
+  const runs = usePlanRuns(plan.data?.id);
+  const locked = plan.data != null && plan.data.status !== 'TASLAK';
+
+  const qc = useQueryClient();
+  const run = useMutation({
+    mutationFn: async (algorithms: Algorithm[]) => {
+      // Plan yoksa açılır; aynı gün için tekrar açmak mevcut planı döndürür.
+      let p = plan.data;
+      if (!p) {
+        p = await api('/plans', { method: 'POST', body: { date }, schema: planSchema });
+        qc.setQueryData(['plan', date], p);
+      }
+      let last: OptimizeResponse | undefined;
+      for (const algorithm of algorithms) {
+        last = await api(`/plans/${p.id}/optimize`, {
+          method: 'POST', body: { algorithm }, schema: optimizeResponseSchema,
+        });
+      }
+      await qc.invalidateQueries({ queryKey: ['plan', p.id, 'runs'] });
+      return last;
+    },
+  });
+
+  const all = runs.data ?? [];
+  const applied = all.find((r) => r.isApplied);
+  const naive = all.find((r) => r.algorithm === 'NAIVE');
+  const compared = comparedRuns(all);
+  const detail = useRunDetail(applied?.runId);
+  const { markers, lines } = useMemo(() => drawing(detail.data), [detail.data]);
+  const orderCount = orders.data?.length ?? 0;
+  const built = all.length > 0;
+  const excluded = run.data?.excluded ?? [];
+
+  function changeDay(d: string) {
+    setParams(d ? { gun: d } : {});
+    run.reset();
+  }
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Rota</h1>
+          <p className="muted">Gün seç, rotayı oluştur, sonra optimize et.</p>
+        </div>
+        <label>
+          Gün
+          <input type="date" value={date} onChange={(e) => changeDay(e.target.value)} />
+        </label>
+      </div>
+
+      <div className="grid-2">
+        <section className="card stack" aria-label="Adımlar">
+          <p>
+            <b>{formatDate(date)}</b> · {orders.isPending ? 'siparişler yükleniyor…' : `${orderCount} sipariş`}
+          </p>
+          {locked && (
+            <div className="alert info">Bu günün rotası kuryelere gönderildi; yeniden hesaplanamaz. Haritada gönderilen rota görünüyor.</div>
+          )}
+          {!locked && (
+            <div className="stack">
+              <button type="button" className={built ? '' : 'primary'} disabled={run.isPending || orderCount === 0}
+                onClick={() => run.mutate(['NAIVE'])}>
+                1. Rota oluştur
+              </button>
+              <button type="button" className={built ? 'primary' : ''} disabled={run.isPending || !built}
+                onClick={() => run.mutate(COMPARED)}>
+                2. Optimize et
+              </button>
+              {run.isPending && <span className="muted" role="status">Hesaplanıyor…</span>}
+              {orderCount === 0 && !orders.isPending && <p className="muted">Bu gün için sipariş yok. Önce Siparişler sayfasından sipariş gir.</p>}
+            </div>
+          )}
+          {run.error instanceof ApiError && <div role="alert" className="alert danger">{run.error.message}</div>}
+
+          {applied && <Headline shown={applied} naive={naive} />}
+          {excluded.length > 0 && (
+            <div className="alert warn">
+              {excluded.length} sipariş rotaya alınamadı:
+              <ul>
+                {excluded.map((e) => (
+                  <li key={e.shipmentId}>{e.orderNumber ?? `#${e.shipmentId}`} — {excludedReasonLabel[e.reason] ?? e.reason}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {detail.data && <StopOrder detail={detail.data} />}
+        </section>
+
+        <section className="card stack" aria-label="Harita">
+          <MapView markers={markers} lines={lines} height={520} />
+        </section>
+      </div>
+
+      {compared && <Comparison rows={compared} />}
+    </>
+  );
+}
+
+function Headline({ shown, naive }: { shown: RunSummary; naive: RunSummary | undefined }) {
+  const isRw = shown.algorithm === 'ROUTEWISE';
+  return (
+    <div className="stats" aria-label="Sonuç">
+      <div className="stat"><b>{strategyLabel[shown.algorithm]}</b><span>haritadaki rota</span></div>
+      <div className="stat"><b>{shown.totalCostTry === null ? '—' : formatTry(shown.totalCostTry)}</b><span>maliyet</span></div>
+      <div className="stat"><b>{formatDuration(shown.totalDurationS)}</b><span>toplam süre · {shown.vehicleCount} araç</span></div>
+      {isRw && naive && naive.totalCostTry !== null && shown.totalCostTry !== null && (
+        <div className="stat">
+          <b>{formatTry(naive.totalCostTry - shown.totalCostTry)}</b>
+          <span>rastgele rotaya göre tasarruf</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const pct = (gain: number, of: number) => (of > 0 ? ` (%${formatNumber((100 * gain) / of)})` : '');
+const signedDuration = (s: number) => (s >= 0 ? formatDuration(s) : `−${formatDuration(-s)}`);
+
+/** İki tablo: maliyet ve süre; her satırda RouteWise'ın o yönteme göre kazancı. */
+function Comparison({ rows }: { rows: RunSummary[] }) {
+  const rw = rows.find((r) => r.algorithm === 'ROUTEWISE') as RunSummary;
+  const others = rows.filter((r) => r !== rw);
+  const costs = rows.map((r) => r.totalCostTry).filter((c): c is number => c !== null);
+  const cheapest = rw.totalCostTry !== null && costs.every((c) => rw.totalCostTry! <= c + 0.005);
+  const costOf = (r: RunSummary) => (r.totalCostTry === null ? '—' : formatTry(r.totalCostTry));
+  const name = (r: RunSummary) => (r === rw ? <b>{strategyLabel[r.algorithm]}</b> : strategyLabel[r.algorithm]);
+  const sorted = [...others, rw];
+
+  return (
+    <section className="card stack" aria-label="Karşılaştırma" style={{ marginTop: 16 }}>
+      <h2 style={{ margin: 0 }}>RouteWise diğer yöntemlere göre ne kazandırdı?</h2>
+      <p className="muted">Aynı gün, aynı siparişler, aynı araçlar. Maliyet: yakıt + sürücü + araç günlük gideri.</p>
+      {cheapest && (
+        <div className="alert ok" role="status">
+          En düşük maliyet RouteWise'ın: {costOf(rw)} — karşılaştırılan {others.length} yöntemin hepsinden ucuz ya da eşit.
+        </div>
+      )}
+
+      <h3 style={{ margin: '8px 0 0' }}>Maliyet tablosu</h3>
+      <div className="table-wrap">
+        <table aria-label="Maliyet tablosu">
+          <thead>
+            <tr><th>Yöntem</th><th>Mesafe</th><th>Araç</th><th>Maliyet</th><th>RouteWise'ın maliyet tasarrufu</th></tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => {
+              const gain = r.totalCostTry !== null && rw.totalCostTry !== null ? r.totalCostTry - rw.totalCostTry : null;
+              return (
+                <tr key={r.algorithm} className={r === rw ? 'selected' : undefined}>
+                  <td>{name(r)}</td>
+                  <td className="nowrap">{formatKm(r.totalDistanceM)}</td>
+                  <td>{r.vehicleCount}</td>
+                  <td className="nowrap">{costOf(r)}</td>
+                  <td className="nowrap">{r === rw || gain === null ? '—' : `${formatTry(gain)}${pct(gain, r.totalCostTry ?? 0)}`}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style={{ margin: '8px 0 0' }}>Süre tablosu</h3>
+      <div className="table-wrap">
+        <table aria-label="Süre tablosu">
+          <thead>
+            <tr><th>Yöntem</th><th>Toplam süre</th><th>RouteWise'ın süre kazancı</th></tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => {
+              const gain = r.totalDurationS - rw.totalDurationS;
+              return (
+                <tr key={r.algorithm} className={r === rw ? 'selected' : undefined}>
+                  <td>{name(r)}</td>
+                  <td className="nowrap">{formatDuration(r.totalDurationS)}</td>
+                  <td className="nowrap">{r === rw ? '—' : `${signedDuration(gain)}${gain > 0 ? pct(gain, r.totalDurationS) : ''}`}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">
+        Süre: araçların yolda ve teslimatta geçirdiği toplam süre. RouteWise en düşük maliyeti arar; maliyete sürücü saati
+        dahil olduğu için süre de çoğunlukla kısalır, ama her zaman en kısa olmayabilir.
+      </p>
+    </section>
+  );
+}
+
+/** Araç başına durak sırası — haritadaki numaralarla aynı. */
+function StopOrder({ detail }: { detail: RunDetail }) {
+  return (
+    <div className="stack" aria-label="Durak sırası">
+      {detail.routes.map((route, idx) => (
+        <div key={route.id}>
+          <b style={{ color: routeColor(idx) }}>{route.plate ?? `Araç ${route.vehicleId}`}</b>
+          <span className="muted"> · {route.stops.length} durak · {formatKm(route.totalDistanceM)}</span>
+          <ol style={{ margin: '4px 0 0', paddingLeft: 20 }}>
+            {route.stops.map((s) => <li key={s.id}>{s.addressText ?? s.orderNumber}</li>)}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function drawing(d: RunDetail | undefined): { markers: MapMarker[]; lines: MapLine[] } {
+  if (!d) return { markers: [], lines: [] };
+  const markers: MapMarker[] = [{ id: 'depot', lat: d.depot.lat, lon: d.depot.lon, label: 'D', tone: 'depot', title: d.depot.name }];
+  const lines: MapLine[] = [];
+  d.routes.forEach((route, idx) => {
+    const color = routeColor(idx);
+    for (const s of route.stops) {
+      if (s.lat === null || s.lon === null) continue;
+      markers.push({ id: s.id, lat: s.lat, lon: s.lon, label: String(s.sequenceNo), color, title: s.addressText ?? undefined });
+    }
+    if (route.geometry) lines.push({ id: route.id, coordinates: route.geometry.coordinates as LngLat[], color });
+  });
+  return { markers, lines };
+}

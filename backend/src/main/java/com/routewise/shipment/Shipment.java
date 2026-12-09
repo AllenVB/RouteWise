@@ -51,6 +51,10 @@ public class Shipment {
     @Column(name = "postponed_to")
     private LocalDate postponedTo;
 
+    /** Teslim günü; null = eski akış, her günün planına girer. */
+    @Column(name = "delivery_date")
+    private LocalDate deliveryDate;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -69,6 +73,13 @@ public class Shipment {
         this.serviceTimeMin = serviceTimeMin;
     }
 
+    /** Sade sipariş akışı: belirli bir güne girilen kargo. */
+    public Shipment(String orderNumber, Long recipientId, Long addressId,
+                    BigDecimal weightKg, LocalDate deliveryDate) {
+        this(orderNumber, recipientId, addressId, weightKg, (short) 0, 5);
+        this.deliveryDate = deliveryDate;
+    }
+
     public Long getId() { return id; }
     public String getOrderNumber() { return orderNumber; }
     public Long getRecipientId() { return recipientId; }
@@ -78,6 +89,7 @@ public class Shipment {
     public short getPriority() { return priority; }
     public int getServiceTimeMin() { return serviceTimeMin; }
     public ShipmentStatus getStatus() { return status; }
+    public LocalDate getDeliveryDate() { return deliveryDate; }
     public LocalDate getPostponedTo() { return postponedTo; }
     public Instant getCreatedAt() { return createdAt; }
 

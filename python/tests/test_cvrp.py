@@ -155,6 +155,21 @@ def test_routewise_feasible_and_not_worse_than_its_starting_point(seed):
     assert rs.total <= objective(p, start) + 1e-6
 
 
+@pytest.mark.parametrize("seed", range(8))
+def test_routewise_never_worse_than_any_compared_method(seed):
+    """Karşılaştırma tablosunun vaadi: aynı girdide RouteWise hiçbir yöntemden pahalı değil."""
+    p = euclid(200 + seed, 20, [300.0, 200.0, 150.0], priorities=False)
+    rw = routewise(p, stops_of(p), seed=seed, params=AnnealParams(iterations=200))
+
+    for build in (savings, nearest_neighbor_fleet, naive_fleet):
+        try:
+            routes = build(p, stops_of(p))
+        except InfeasibleError:
+            continue
+        if feasible(p, routes):
+            assert rw.total <= objective(p, routes) + 1e-6, build.__name__
+
+
 def test_same_seed_same_routes():
     p = euclid(11, 20, [250.0, 250.0])
     a = routewise(p, stops_of(p), seed=42, params=FAST).routes

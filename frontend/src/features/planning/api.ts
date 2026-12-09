@@ -1,9 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api, ApiError } from '../../lib/apiClient';
-import { dispatchResultSchema, optimizeResponseSchema, planSchema, runDetailSchema, type Algorithm } from '../../types/api';
+import { algorithmSchema, dispatchResultSchema, optimizeResponseSchema, planSchema, runDetailSchema, type Algorithm } from '../../types/api';
 
-const runSummarySchema = z.object({ runId: z.number(), isApplied: z.boolean() });
+const runSummarySchema = z.object({
+  runId: z.number(),
+  algorithm: algorithmSchema,
+  isApplied: z.boolean(),
+  isBaseline: z.boolean(),
+  totalDistanceM: z.number(),
+  totalDurationS: z.number(),
+  totalCostTry: z.number().nullable(),
+  vehicleCount: z.number(),
+});
+export type RunSummary = z.infer<typeof runSummarySchema>;
+
+/** Planın tüm koşuları, yeniden eskiye. */
+export function usePlanRuns(planId: number | undefined) {
+  return useQuery({
+    queryKey: ['plan', planId, 'runs'],
+    queryFn: () => api(`/plans/${planId}/runs`, { schema: z.array(runSummarySchema) }),
+    enabled: planId !== undefined,
+  });
+}
 
 /** Günün planı; yoksa `null` — 404 burada hata değil, "henüz açılmadı" demektir. */
 export function usePlanForDate(date: string) {

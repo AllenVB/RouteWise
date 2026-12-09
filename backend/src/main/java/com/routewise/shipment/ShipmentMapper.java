@@ -40,6 +40,7 @@ public class ShipmentMapper {
                 s.getServiceTimeMin(),
                 s.getStatus(),
                 s.getPostponedTo(),
+                s.getDeliveryDate(),
                 s.getCreatedAt());
     }
 

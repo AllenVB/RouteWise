@@ -94,7 +94,8 @@ describe('PlanningPage', () => {
     server.use(
       http.get('/api/v1/plans', () => HttpResponse.json(plan)),
       http.get('/api/v1/plans/3/runs', () => HttpResponse.json([
-        { runId: 41, isApplied: true }, { runId: 40, isApplied: false },
+        { runId: 41, algorithm: 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 24911.47, totalDurationS: 4200, totalCostTry: 712.4, vehicleCount: 2 },
+        { runId: 40, algorithm: 'NAIVE', isApplied: false, isBaseline: true, totalDistanceM: 40615.97, totalDurationS: 5900, totalCostTry: 1031.0, vehicleCount: 2 },
       ])),
       http.get('/api/v1/runs/41', () => HttpResponse.json(detail)),
     );
@@ -106,7 +107,7 @@ describe('PlanningPage', () => {
   it('should show planned arrival in depot time (Istanbul)', async () => {
     server.use(
       http.get('/api/v1/plans', () => HttpResponse.json(plan)),
-      http.get('/api/v1/plans/3/runs', () => HttpResponse.json([{ runId: 41, isApplied: true }])),
+      http.get('/api/v1/plans/3/runs', () => HttpResponse.json([{ runId: 41, algorithm: 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 24911.47, totalDurationS: 4200, totalCostTry: 712.4, vehicleCount: 2 }])),
       http.get('/api/v1/runs/41', () => HttpResponse.json(detail)),
     );
     renderAt('/firma/planlama', <PlanningPage />);
@@ -139,7 +140,7 @@ describe('PlanningPage', () => {
     let sent: unknown;
     server.use(
       http.get('/api/v1/plans', () => HttpResponse.json(plan)),
-      http.get('/api/v1/plans/3/runs', () => HttpResponse.json([{ runId: 41, isApplied: true }])),
+      http.get('/api/v1/plans/3/runs', () => HttpResponse.json([{ runId: 41, algorithm: 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 24911.47, totalDurationS: 4200, totalCostTry: 712.4, vehicleCount: 2 }])),
       http.get('/api/v1/runs/41', () => HttpResponse.json(detail)),
       http.post('/api/v1/plans/3/optimize', async ({ request }) => {
         sent = await request.json();
@@ -159,7 +160,7 @@ describe('PlanningPage', () => {
     function withAppliedRun() {
       server.use(
         http.get('/api/v1/plans', () => HttpResponse.json(plan)),
-        http.get('/api/v1/plans/3/runs', () => HttpResponse.json([{ runId: 41, isApplied: true }])),
+        http.get('/api/v1/plans/3/runs', () => HttpResponse.json([{ runId: 41, algorithm: 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 24911.47, totalDurationS: 4200, totalCostTry: 712.4, vehicleCount: 2 }])),
         http.get('/api/v1/runs/41', () => HttpResponse.json(detail)),
       );
     }

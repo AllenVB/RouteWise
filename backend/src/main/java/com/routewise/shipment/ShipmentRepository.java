@@ -30,8 +30,8 @@ public interface ShipmentRepository
     boolean appearsInAnyRun(@Param("id") Long id);
 
     /**
-     * Shipments a plan for {@code date} may route: every waiting one, plus those
-     * postponed to that day or earlier.
+     * Shipments a plan for {@code date} may route: waiting ones entered for that day
+     * (or with no day: the older entry flow), plus those postponed to that day or earlier.
      *
      * <p>Ordered by creation: this order <b>is</b> the naive baseline's visiting
      * order, so it must be stable and meaningful, not whatever the database returns.
@@ -39,7 +39,8 @@ public interface ShipmentRepository
      */
     @Query("""
             SELECT s FROM Shipment s
-            WHERE s.status = com.routewise.shipment.ShipmentStatus.BEKLEMEDE
+            WHERE (s.status = com.routewise.shipment.ShipmentStatus.BEKLEMEDE
+                   AND (s.deliveryDate IS NULL OR s.deliveryDate = :date))
                OR (s.status = com.routewise.shipment.ShipmentStatus.ERTELENDI
                    AND s.postponedTo <= :date)
             ORDER BY s.createdAt ASC, s.id ASC

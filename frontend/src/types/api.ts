@@ -66,6 +66,8 @@ export const shipmentSchema = z.object({
   serviceTimeMin: z.number(),
   status: shipmentStatusSchema,
   postponedTo: z.string().nullable(),
+  /** Teslim günü; eski akışın kargolarında yok (her güne girer). */
+  deliveryDate: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Shipment = z.infer<typeof shipmentSchema>;

@@ -88,6 +88,7 @@ class AccessMatrixTest extends ApiTest {
             ep("POST", "/shipments", Access.COMPANY),
             ep("PATCH", "/shipments/{id}", Access.COMPANY),
             ep("DELETE", "/shipments/{id}", Access.COMPANY),
+            ep("POST", "/orders", Access.COMPANY),
             ep("GET", "/recipients", Access.COMPANY),
             ep("GET", "/recipients/{id}/addresses", Access.COMPANY),
             ep("GET", "/addresses", Access.COMPANY),

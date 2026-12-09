@@ -1,5 +1,7 @@
 package com.routewise.shipment;
 
+import java.time.LocalDate;
+
 import jakarta.validation.Valid;
 
 import com.routewise.common.PageResponse;
@@ -13,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,14 +43,15 @@ public class ShipmentController {
     }
 
     @GetMapping
-    @Operation(summary = "Kargo listesi", description = "Sayfalı, duruma göre filtrelenebilir.")
+    @Operation(summary = "Kargo listesi", description = "Sayfalı; duruma, sipariş numarasına ve teslim gününe (`date`) göre filtrelenebilir.")
     public PageResponse<ShipmentResponse> list(
             @RequestParam(required = false) ShipmentStatus status,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @PageableDefault(size = 25, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable) {
 
-        return PageResponse.of(service.list(status, q, pageable), mapper::toResponse);
+        return PageResponse.of(service.list(status, q, date, pageable), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

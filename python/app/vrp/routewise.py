@@ -1,9 +1,11 @@
 """
 RouteWise — projenin kendi algoritması (mimari §8).
 
-    Clarke-Wright savings  →  yerel arama  →  simulated annealing  →  yerel arama
-       (başlangıç)          (2-opt, relocate,     (tohumlanmış)          (cilalama)
-                             exchange, Or-opt)
+    Clarke-Wright, en yakın komşu, geliş sırası  →  her biri yerel arama  →  en iyisi
+    →  simulated annealing (tohumlanmış)  →  yerel arama (cilalama)
+
+Karşılaştırılan yöntemlerin çözümleri başlangıç olarak kullanıldığından ve
+sonraki adımlar yalnızca iyileştirdiğinden RouteWise hiçbirinden pahalı çıkmaz.
 
 Sıcak başlangıç (önceki uygulanan koşu verilirse) bilerek **az** iyileştirir:
 önceki duraklar kendi araçlarında ve sıralarında kalır, yeni duraklar en ucuz
@@ -23,12 +25,14 @@ import random
 from collections.abc import Iterator, Sequence
 
 from .construction.insertion import insert_cheapest
+from .construction.naive import naive_fleet
+from .construction.nearest_neighbor import nearest_neighbor_fleet
 from .construction.savings import savings
 from .localsearch import or_opt, relocate, two_opt
 from .localsearch.search import Neighborhood, local_search
 from .localsearch.state import Changes, RouteSet
 from .metaheuristic.simulated_annealing import AnnealParams, anneal
-from .model import Problem
+from .model import InfeasibleError, Problem
 
 
 def routewise(
@@ -43,11 +47,38 @@ def routewise(
         local_search(rs, _within(touched))
         return rs
 
-    rs = RouteSet(problem, savings(problem, stops))
-    local_search(rs)
+    rs = _best_start(problem, stops)
     anneal(rs, random.Random(seed), params)
     local_search(rs)
     return rs
+
+
+def _best_start(problem: Problem, stops: Sequence[int]) -> RouteSet:
+    """
+    Çok başlangıçlı kurulum: karşılaştırılan her kurucu çözüm (Clarke-Wright, en
+    yakın komşu, geliş sırası) yerel aramayla iyileştirilir, en düşük amaçlı olan
+    seçilir. Yerel arama ve SA yalnızca iyileştirdiği / en iyiyi tuttuğu için
+    RouteWise'ın sonucu bu yöntemlerin hiçbirinden kötü olamaz.
+
+    Olursuz kurulan başlangıç (ör. sıkı çalışma gününde geliş sırası) atlanır;
+    Clarke-Wright her zaman olurludur ve ilk adaydır.
+    """
+    best: RouteSet | None = None
+    for build in (savings, nearest_neighbor_fleet, naive_fleet):
+        try:
+            routes = build(problem, stops)
+        except InfeasibleError:
+            continue
+        empty = RouteSet(problem, [[] for _ in problem.vehicles])
+        if any(r and empty.delta({k: r}) is None for k, r in enumerate(routes)):
+            continue
+        rs = RouteSet(problem, routes)
+        local_search(rs)
+        if best is None or rs.total < best.total - 1e-9:
+            best = rs
+    if best is None:
+        raise InfeasibleError("Hiçbir başlangıç çözümü kurulamadı.")
+    return best
 
 
 def _within(touched: set[int]) -> tuple[Neighborhood, ...]:

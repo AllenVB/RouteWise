@@ -1,0 +1,159 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { renderAt, signedInAs } from '../../test/render';
+import { apiError, server } from '../../test/server';
+import { RoutePage } from './RoutePage';
+
+const DAY = '2026-12-10';
+const plan = { id: 3, date: DAY, status: 'TASLAK', createdAt: '2026-12-09T07:00:00Z' };
+const page = (content: unknown[]) => ({ content, page: 0, size: 200, totalElements: content.length, totalPages: 1 });
+const orders = [1, 2].map((id) => ({
+  id, orderNumber: `BND-2026-0000${id}`, recipient: { id, fullName: `Müşteri ${id}` },
+  address: { id, text: `Adres ${id}`, verificationStatus: 'DOGRULANDI' }, weightKg: 3, priority: 0, serviceTimeMin: 5,
+  status: 'BEKLEMEDE', postponedTo: null, deliveryDate: DAY, createdAt: '2026-12-09T08:00:00Z',
+}));
+
+/** Algoritma başına koşu: maliyet ve süre tabloda karşılaştırılır. */
+function result(algorithm: string, runId: number, cost: number, durationS: number, distanceM: number) {
+  return {
+    runId, algorithm, isApplied: true, totalDistanceM: distanceM, totalDurationS: durationS, totalFuelL: 2,
+    totalCostTry: cost, priorityPenalty: 0, vehicleCount: 1, computationTimeMs: 10, randomSeed: null,
+    baseline: null, baselineError: null, savingsPct: null, distanceSavingsPct: null,
+    routes: [{ id: runId, vehicleId: 2, courierId: null, stopCount: 2 }], excluded: [],
+  };
+}
+const RESULTS: Record<string, ReturnType<typeof result>> = {
+  NAIVE: result('NAIVE', 40, 1000, 7200, 40000),
+  GREEDY_NN: result('GREEDY_NN', 41, 800, 6000, 30000),
+  SAVINGS: result('SAVINGS', 42, 760, 5700, 28000),
+  ROUTEWISE: result('ROUTEWISE', 43, 700, 5400, 25000),
+};
+const summary = (r: ReturnType<typeof result>, isApplied: boolean) => ({
+  runId: r.runId, algorithm: r.algorithm, isApplied, isBaseline: false, totalDistanceM: r.totalDistanceM,
+  totalDurationS: r.totalDurationS, totalCostTry: r.totalCostTry, vehicleCount: r.vehicleCount,
+});
+const detail = (runId: number, order: number[]) => ({
+  run: { runId, planId: 3, algorithm: runId === 40 ? 'NAIVE' : 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 1, totalDurationS: 1,
+    totalCostTry: 1, totalFuelL: 1, randomSeed: null },
+  depot: { name: 'Bandırma Şube', lat: 40.3521, lon: 27.9767 },
+  routes: [{
+    id: runId, vehicleId: 2, plate: '10 ABC 002', totalDistanceM: 14000, totalDurationS: 2400, totalLoadKg: 6,
+    totalFuelL: 1.6, totalCostTry: 420.5,
+    stops: order.map((n, i) => ({ id: n, sequenceNo: i + 1, shipmentId: n, orderNumber: `BND-2026-0000${n}`,
+      addressText: `Adres ${n}`, lat: 40.35 + n / 100, lon: 27.97, distanceFromPrevM: 900, durationFromPrevS: 90, eta: null,
+      status: 'BEKLEMEDE', recipientName: null, recipientPhone: null, actualArrival: null, failureReason: null })),
+    geometry: { type: 'LineString', coordinates: [[27.9767, 40.3521], [27.97, 40.36], [27.9767, 40.3521]] },
+  }],
+  geometryAvailable: true,
+});
+
+describe('RoutePage', () => {
+  let asked: string[];
+  let opened: boolean;
+  /** Sunucudaki koşular, yeniden eskiye; son optimize edilen uygulanır. */
+  let saved: object[];
+
+  beforeEach(() => {
+    signedInAs('COMPANY');
+    asked = [];
+    opened = false;
+    saved = [];
+    server.use(
+      http.get('/api/v1/shipments', () => HttpResponse.json(page(orders))),
+      http.get('/api/v1/plans', () => (opened ? HttpResponse.json(plan)
+        : HttpResponse.json(apiError('NOT_FOUND', 'Bu günün planı bulunamadı.'), { status: 404 }))),
+      http.post('/api/v1/plans', () => { opened = true; return HttpResponse.json(plan, { status: 201 }); }),
+      http.get('/api/v1/plans/3/runs', () => HttpResponse.json(saved)),
+      http.post('/api/v1/plans/3/optimize', async ({ request }) => {
+        const { algorithm } = (await request.json()) as { algorithm: string };
+        asked.push(algorithm);
+        const r = RESULTS[algorithm]!;
+        saved = [summary(r, true), ...saved.map((x) => ({ ...x, isApplied: false }))];
+        return HttpResponse.json(r);
+      }),
+      http.get('/api/v1/runs/40', () => HttpResponse.json(detail(40, [2, 1]))),
+      http.get('/api/v1/runs/43', () => HttpResponse.json(detail(43, [1, 2]))),
+    );
+  });
+
+  it('should build the random route first, then optimize and compare every method against RouteWise', async () => {
+    const user = userEvent.setup();
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    expect(await screen.findByText(/2 sipariş/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2. Optimize et' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: '1. Rota oluştur' }));
+    expect(await screen.findByText('Rastgele rota (geliş sırası)')).toBeInTheDocument();
+    expect(opened).toBe(true);
+    expect(asked).toEqual(['NAIVE']);
+    await expect.poll(() => screen.getByTestId('map-markers').textContent).toBe('D,1,2');
+
+    await user.click(screen.getByRole('button', { name: '2. Optimize et' }));
+
+    const costs = await screen.findByRole('table', { name: 'Maliyet tablosu' });
+    // RouteWise en son koşar: günün uygulanan rotası o olur.
+    expect(asked).toEqual(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE']);
+    const naiveCost = within(costs).getByText('Rastgele rota (geliş sırası)').closest('tr') as HTMLElement;
+    expect(naiveCost).toHaveTextContent('%30');        // 1000 → 700 TL
+    const savingsCost = within(costs).getByText('Clarke-Wright').closest('tr') as HTMLElement;
+    expect(savingsCost).toHaveTextContent('%7,9');     // 760 → 700 TL
+    const times = screen.getByRole('table', { name: 'Süre tablosu' });
+    const naiveTime = within(times).getByText('Rastgele rota (geliş sırası)').closest('tr') as HTMLElement;
+    expect(naiveTime).toHaveTextContent('30 dk');      // 7200 s → 5400 s
+    expect(screen.getByText(/En düşük maliyet RouteWise'ın/)).toHaveTextContent('3 yöntemin hepsinden');
+    expect(screen.getByText('rastgele rotaya göre tasarruf')).toBeInTheDocument();
+    expect(screen.getByLabelText('Durak sırası')).toHaveTextContent('Adres 1Adres 2');
+  });
+
+  it('should show the saved comparison after a reload', async () => {
+    opened = true;
+    saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => summary(RESULTS[a]!, i === 0));
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    expect(await screen.findByRole('table', { name: 'Maliyet tablosu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2. Optimize et' })).toBeEnabled();
+    expect(asked).toEqual([]);
+  });
+
+  it('should not claim the lowest cost when another method is cheaper', async () => {
+    opened = true;
+    saved = [summary(RESULTS.ROUTEWISE!, true), summary({ ...RESULTS.SAVINGS!, totalCostTry: 650 }, false)];
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    await screen.findByRole('table', { name: 'Maliyet tablosu' });
+    expect(screen.queryByText(/En düşük maliyet/)).not.toBeInTheDocument();
+  });
+
+  it('should say there is nothing to route on an empty day', async () => {
+    server.use(http.get('/api/v1/shipments', () => HttpResponse.json(page([]))));
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    expect(await screen.findByText(/Bu gün için sipariş yok/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1. Rota oluştur' })).toBeDisabled();
+  });
+
+  it('should not recompute a dispatched day', async () => {
+    opened = true;
+    saved = [summary(RESULTS.ROUTEWISE!, true)];
+    server.use(http.get('/api/v1/plans', () => HttpResponse.json({ ...plan, status: 'SEVK_EDILDI' })));
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    expect(await screen.findByText(/kuryelere gönderildi/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '1. Rota oluştur' })).not.toBeInTheDocument();
+  });
+
+  it('should show why the route could not be built', async () => {
+    server.use(http.post('/api/v1/plans/3/optimize', () =>
+      HttpResponse.json(apiError('NO_FEASIBLE_SOLUTION', 'Rotaya alınabilecek sipariş yok.'), { status: 409 })));
+    const user = userEvent.setup();
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+    await screen.findByText(/2 sipariş/);
+
+    await user.click(screen.getByRole('button', { name: '1. Rota oluştur' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rotaya alınabilecek sipariş yok.');
+  });
+});

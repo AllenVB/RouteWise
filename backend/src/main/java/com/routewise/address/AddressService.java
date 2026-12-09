@@ -150,7 +150,7 @@ public class AddressService {
      * <p>Değerlendirme ucu 200 döner çünkü istek başarıyla işlenmiştir; kaydetme
      * denemesi ise 422 döner. Hatalı nokta veritabanına hiç girmez.
      */
-    private static void requireAcceptable(ValidationResult result) {
+    public static void requireAcceptable(ValidationResult result) {
         if (result.acceptable()) {
             return;
         }

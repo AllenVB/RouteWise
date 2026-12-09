@@ -48,7 +48,7 @@ describe('RequireRole', () => {
   });
 
   it.each([
-    ['COMPANY', '/firma/kargolar'],
+    ['COMPANY', '/firma/siparisler'],
     ['RECIPIENT', '/alici/kargolar'],
     ['COURIER', '/kurye'],
   ] as [Role, string][])('should know the home of %s', (role, path) => {
