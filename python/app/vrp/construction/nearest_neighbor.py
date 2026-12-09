@@ -58,13 +58,13 @@ def nearest_neighbor_fleet(problem: Problem, stops: Sequence[int]) -> list[list[
         cap = problem.vehicles[k].capacity_kg + 1e-6
         load, clock, current = 0.0, 0.0, DEPOT
 
-        def fits(x: int) -> bool:
+        def fits(x: int, load: float, clock: float, current: int, cap: float = cap) -> bool:
             # Kapasite + o durağa gidip teslim edip depoya dönebilecek zaman
             return (load + demand[x] <= cap and math.isfinite(dist[current][x])
                     and clock + t[current][x] + svc[x] + t[x][DEPOT] <= limit)
 
         while True:
-            cands = [j for j in range(len(remaining)) if fits(remaining[j])]
+            cands = [j for j in range(len(remaining)) if fits(remaining[j], load, clock, current)]
             if not cands:
                 break
             j = min(cands, key=lambda x: dist[current][remaining[x]])

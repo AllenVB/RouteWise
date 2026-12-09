@@ -8,6 +8,7 @@ Python servisi matrisi yeniden hesaplamaz ve iş verisi tutmaz.
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -89,6 +90,10 @@ class ProblemRequest(CamelModel):
     iterations: int = Field(20_000, ge=0, le=500_000, description="SA iterasyon bütçesi.")
     max_route_duration_s: float | None = Field(
         None, gt=0, description="Çalışma günü: rota süresi (yol + teslim + dönüş) bunu aşamaz.")
+    goal: Literal["COST", "TIME", "BALANCED"] = Field(
+        "COST", description="Yalnızca ROUTEWISE: COST = en düşük TL maliyet, TIME = en kısa toplam süre, "
+                            "BALANCED = ikisi birlikte (rakiplerin en iyisine göre yüzde olarak eşit ağırlık). "
+                            "Diğer algoritmalar hedeften etkilenmez.")
 
     @property
     def start_node(self) -> int | None:
@@ -128,6 +133,7 @@ class ProblemRequest(CamelModel):
                 priority_penalty=self.cost_params.priority_penalty),
             max_duration_s=self.max_route_duration_s,
             start_node_id=self.start_node,
+            goal=self.goal,
         )
 
     def anneal_params(self) -> AnnealParams:

@@ -19,18 +19,20 @@ const planning = () => import('./features/planning/PlanningPage').then((m) => ({
 const savings = () => import('./features/analytics/SavingsPage').then((m) => ({ Component: m.SavingsPage }));
 const comparison = () =>
   import('./features/comparison/ComparisonPage').then((m) => ({ Component: m.ComparisonPage }));
+const orders = () => import('./features/orders/OrdersPage').then((m) => ({ Component: m.OrdersPage }));
+const route = () => import('./features/route/RoutePage').then((m) => ({ Component: m.RoutePage }));
 const courierRoute = () => import('./features/courier/CourierRoutePage').then((m) => ({ Component: m.CourierRoutePage }));
 const myAddresses = () => import('./features/recipient/MyAddressesPage').then((m) => ({ Component: m.MyAddressesPage }));
 
 // Tembel rota doğrudan açıldığında (sayfa yenileme) modül gelene kadar gösterilir.
 const loading = <p className="muted">Yükleniyor…</p>;
 
+// Sade akış: sipariş gir, günün rotasını oluştur. Eski ekranlar (kargo listesi, adres
+// doğrulama, ayrıntılı planlama, algoritma karşılaştırması, raporlar) adresleriyle
+// açılmaya devam eder ama menüde yoktur.
 const companyNav: NavItem[] = [
-  { to: '/firma/kargolar', label: 'Kargolar' },
-  { to: '/firma/dogrulama', label: 'Adres doğrulama' },
-  { to: '/firma/planlama', label: 'Rota planlama' },
-  { to: '/firma/karsilastirma', label: 'Karşılaştırma' },
-  { to: '/firma/raporlar', label: 'Raporlar' },
+  { to: '/firma/siparisler', label: 'Siparişler' },
+  { to: '/firma/rota', label: 'Rota' },
 ];
 const courierNav: NavItem[] = [{ to: '/kurye', label: 'Bugünkü rotam' }];
 
@@ -40,7 +42,9 @@ export const router = createBrowserRouter([
     path: '/firma',
     element: <RequireRole role="COMPANY"><AppShell nav={companyNav} /></RequireRole>,
     children: [
-      { index: true, element: <Navigate to="kargolar" replace /> },
+      { index: true, element: <Navigate to="siparisler" replace /> },
+      { path: 'siparisler', lazy: orders, hydrateFallbackElement: loading },
+      { path: 'rota', lazy: route, hydrateFallbackElement: loading },
       { path: 'kargolar', element: <ShipmentListPage /> },
       { path: 'kargolar/yeni', element: <NewShipmentPage /> },
       { path: 'dogrulama', lazy: verification, hydrateFallbackElement: loading },
@@ -53,7 +57,7 @@ export const router = createBrowserRouter([
     path: '/alici',
     element: <RequireRole role="RECIPIENT"><RecipientShell /></RequireRole>,
     children: [
-      { index: true, element: <Navigate to="kargolar" replace /> },
+      { index: true, element: <Navigate to="siparisler" replace /> },
       { path: 'kargolar', element: <MyShipmentsPage /> },
       { path: 'kargolar/:id', element: <MyShipmentDetailPage /> },
       { path: 'adresler', lazy: myAddresses, hydrateFallbackElement: loading },

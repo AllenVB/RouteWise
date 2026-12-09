@@ -155,6 +155,73 @@ def test_routewise_feasible_and_not_worse_than_its_starting_point(seed):
     assert rs.total <= objective(p, start) + 1e-6
 
 
+@pytest.mark.parametrize("seed", range(8))
+def test_routewise_never_worse_than_any_compared_method(seed):
+    """Karşılaştırma tablosunun vaadi: aynı girdide RouteWise hiçbir yöntemden pahalı değil."""
+    p = euclid(200 + seed, 20, [300.0, 200.0, 150.0], priorities=False)
+    rw = routewise(p, stops_of(p), seed=seed, params=AnnealParams(iterations=200))
+
+    for build in (savings, nearest_neighbor_fleet, naive_fleet):
+        try:
+            routes = build(p, stops_of(p))
+        except InfeasibleError:
+            continue
+        if feasible(p, routes):
+            assert rw.total <= objective(p, routes) + 1e-6, build.__name__
+
+
+def total_duration(p: Problem, routes: list[list[int]]) -> float:
+    return sum(route_duration(p, r) for r in routes)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_time_goal_routewise_never_slower_than_any_compared_method(seed):
+    """Süre hedefinde vaat süre üzerinedir; kurucular yine maliyet hedefiyle kurulur."""
+    p = euclid(300 + seed, 20, [300.0, 200.0, 150.0])
+    rw = routewise(p.with_goal("TIME"), stops_of(p), seed=seed, params=AnnealParams(iterations=200))
+
+    assert feasible(p, rw.routes)
+    for build in (savings, nearest_neighbor_fleet, naive_fleet):
+        try:
+            routes = build(p, stops_of(p))
+        except InfeasibleError:
+            continue
+        if feasible(p, routes):
+            assert total_duration(p, rw.routes) <= total_duration(p, routes) + 1e-6, build.__name__
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_balanced_goal_never_worse_than_any_method_on_the_combined_score(seed):
+    """Dengeli hedefte vaat: maliyet ve süre, rakiplerin en iyisine göre yüzde olarak toplanınca hiçbirinden kötü değil."""
+    p = euclid(400 + seed, 20, [300.0, 200.0, 150.0])
+    rw = routewise(p.with_goal("BALANCED"), stops_of(p), seed=seed, params=AnnealParams(iterations=200))
+    rivals = []
+    for build in (savings, nearest_neighbor_fleet, naive_fleet):
+        try:
+            routes = build(p, stops_of(p))
+        except InfeasibleError:
+            continue
+        if feasible(p, routes):
+            rivals.append(routes)
+    cost_ref = min(objective(p, r) for r in rivals)
+    time_ref = min(total_duration(p, r) for r in rivals)
+
+    def score(routes):
+        return objective(p, routes) / cost_ref + total_duration(p, routes) / time_ref
+
+    assert feasible(p, rw.routes)
+    for routes in rivals:
+        assert score(rw.routes) <= score(routes) + 1e-6
+
+
+def test_goal_only_steers_routewise():
+    p = euclid(17, 15, [300.0, 200.0])
+    for algorithm in (Algorithm.NAIVE, Algorithm.GREEDY_NN, Algorithm.SAVINGS):
+        cost_run = solve(p, algorithm).result
+        time_run = solve(p.with_goal("TIME"), algorithm).result
+        assert [r.stops for r in time_run.routes] == [r.stops for r in cost_run.routes], algorithm
+
+
 def test_same_seed_same_routes():
     p = euclid(11, 20, [250.0, 250.0])
     a = routewise(p, stops_of(p), seed=42, params=FAST).routes

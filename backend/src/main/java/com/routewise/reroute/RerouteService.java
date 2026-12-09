@@ -30,6 +30,7 @@ import com.routewise.depot.DepotService;
 import com.routewise.notification.Notification;
 import com.routewise.notification.NotificationService;
 import com.routewise.optimization.Algorithm;
+import com.routewise.optimization.Goal;
 import com.routewise.optimization.OptimizationRun;
 import com.routewise.optimization.OptimizationRunRepository;
 import com.routewise.optimization.PlannedRoute;
@@ -462,7 +463,8 @@ public class RerouteService {
                 snap.routeId(),     // aynı rota, aynı girdi -> aynı sıra
                 List.of(new WarmRouteIn(v.getId(), candidates.stream().map(OpenStop::shipmentId).toList())),
                 snap.limitS(),
-                snap.start() == snap.depotNode() ? null : snap.start());
+                snap.start() == snap.depotNode() ? null : snap.start(),
+                Goal.COST.name());
     }
 
     // --- 3. yazma (rota kilidi altında) ---------------------------------------

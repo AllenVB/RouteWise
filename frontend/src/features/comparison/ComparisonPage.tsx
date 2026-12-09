@@ -128,15 +128,16 @@ function PathSection() {
             {result && `Düğüm ${result.from.nodeId} → ${result.to.nodeId} · her algoritma ${result.repeats} kez koştu, süre medyanı.`}
           </p>
           {compare.error && <div role="alert" className="alert danger">{compare.error.message}</div>}
-          {result && <PathTable result={result} shown={shown} onToggle={toggle} />}
         </div>
         <MapView markers={markers} lines={lines} onPick={pick} height={380} />
       </div>
+      {/* Tablo tam genişlikte: haritanın yanında yedi sütun sıkışıp yatay kayıyordu. */}
+      {result && <PathTable result={result} shown={shown} onToggle={toggle} />}
       {result && (
         <div className="grid-2">
           <BarMetricChart title="Gezilen düğüm" unit="düğüm"
             data={result.results.map((r) => ({ name: pathLabel[r.algorithm], value: r.nodesVisited }))} />
-          <BarMetricChart title="Dijkstra'dan sapma" unit="%"
+          <BarMetricChart title="Dijkstra'dan sapma" unit="%" scale="sqrt"
             data={result.results.map((r) => ({ name: pathLabel[r.algorithm], value: r.deviationPct ?? 0 }))} />
         </div>
       )}

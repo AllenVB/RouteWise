@@ -226,6 +226,21 @@ class OptimizationServiceTest {
         }
 
         @Test
+        @DisplayName("Hedef verilmezse maliyet; süre ve dengeli hedef RouteWise'a iletilir")
+        void goalDefaultsToCostAndTimeIsForwarded() {
+            givenDay();
+            givenOptimizerReturns(solution("ROUTEWISE", 800, 2, 1), solution("NAIVE", 1000, 1, 2));
+            service.optimize(88L, null);
+            service.optimize(88L, new RunDtos.OptimizeRequest(Algorithm.ROUTEWISE, null, null, null, Goal.TIME));
+            service.optimize(88L, new RunDtos.OptimizeRequest(Algorithm.ROUTEWISE, null, null, null, Goal.BALANCED));
+
+            var sent = ArgumentCaptor.forClass(OptimizeRequest.class);
+            verify(optimizer, times(3)).optimize(sent.capture());
+            assertThat(sent.getAllValues()).extracting(OptimizeRequest::goal)
+                    .containsExactly("COST", "TIME", "BALANCED");
+        }
+
+        @Test
         @DisplayName("Tüm aktif filo yakıt tüketimi ve sabit gideriyle, plan gününün fiyatlarıyla gider")
         void sendsWholeFleetWithCosts() {
             givenDay();
@@ -443,6 +458,15 @@ class OptimizationServiceTest {
         void seedWithUnseededAlgorithm() {
             assertThatThrownBy(() -> service.optimize(88L,
                     new RunDtos.OptimizeRequest(Algorithm.SAVINGS, null, 5L, null)))
+                    .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+            verify(optimizer, never()).optimize(any());
+        }
+
+        @Test
+        @DisplayName("Süre hedefi yalnızca RouteWise ile: diğer yöntemler hep aynı karşılaştırma tabanı")
+        void timeGoalWithOtherAlgorithm() {
+            assertThatThrownBy(() -> service.optimize(88L,
+                    new RunDtos.OptimizeRequest(Algorithm.SAVINGS, null, null, null, Goal.TIME)))
                     .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
             verify(optimizer, never()).optimize(any());
         }

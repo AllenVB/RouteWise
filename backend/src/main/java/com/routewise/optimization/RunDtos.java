@@ -18,9 +18,15 @@ public final class RunDtos {
      *                           returned either way
      * @param warmStartFromRunId ROUTEWISE only; continue from that run of the same plan
      *                           so only routes that receive new stops change
+     * @param goal               ROUTEWISE only; what to minimise, default COST
      */
     public record OptimizeRequest(Algorithm algorithm, Long vehicleId, Long randomSeed,
-                                  Long warmStartFromRunId) {}
+                                  Long warmStartFromRunId, Goal goal) {
+
+        public OptimizeRequest(Algorithm algorithm, Long vehicleId, Long randomSeed, Long warmStartFromRunId) {
+            this(algorithm, vehicleId, randomSeed, warmStartFromRunId, null);
+        }
+    }
 
     /**
      * Result of {@code POST /plans/{id}/optimize}.

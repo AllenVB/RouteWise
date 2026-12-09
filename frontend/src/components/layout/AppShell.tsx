@@ -18,6 +18,9 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
     try {
       // Sunucuda refresh token'ı gerçekten geçersizler; başarısız olsa da yerel oturum kapanır.
       if (refreshToken) await api('/auth/logout', { method: 'POST', body: { refreshToken } });
+    } catch {
+      // Sunucuya ulaşılamadı: token süresi dolunca zaten geçersizleşir. Çıkış yerelde
+      // yine yapılır; hatayı yukarı atmak yalnızca yakalanmamış bir Promise bırakırdı.
     } finally {
       authStore.signOut();
       queryClient.clear();

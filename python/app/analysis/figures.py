@@ -60,7 +60,7 @@ def savings_figure(buckets: Sequence[Bucket], period: Period) -> Figure:
     ax.bar([x - w / 2 for x in xs], [b.baseline_cost_try for b in buckets], w, color=C_BASE, label="Geliş sırası (naive)")
     ax.bar([x + w / 2 for x in xs], [b.optimized_cost_try for b in buckets], w, color=C_OPT, label="Uygulanan rota")
     top = max(b.baseline_cost_try for b in buckets)
-    for x, b in zip(xs, buckets):
+    for x, b in zip(xs, buckets, strict=True):
         if b.savings_pct is not None:
             ax.text(x, max(b.baseline_cost_try, b.optimized_cost_try) + top * 0.02,
                     ("-" if b.savings_pct < 0 else "") + "%" + f"{abs(b.savings_pct):.1f}".replace(".", ","),
@@ -76,18 +76,20 @@ def savings_figure(buckets: Sequence[Bucket], period: Period) -> Figure:
     return fig
 
 
-def path_figure(stats: Sequence[dict]) -> Figure:
-    """stats: algorithm, medianNodesVisited, medianDeviationPct (Seviye 1 ortalaması)."""
+def path_figure(stats: Sequence[dict], labels: dict[str, str] | None = None) -> Figure:
+    """stats: algorithm, medianNodesVisited, medianDeviationPct (Seviye 1 ortalaması).
+    labels: eksende kod yerine görünen ad (tez paketi); renk koda göre kalır."""
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(9, 3.6))
     names = [s["algorithm"] for s in stats]
+    ticks = [(labels or {}).get(n, n) for n in names]
     # DFS'in binlerce yüzdelik sapması BFS'in birkaç yüzdesini görünmez kılar: sapma ekseni
     # 1'in altında doğrusal, üstünde logaritmik (symlog). Değerler çubuğun üstünde yazılı.
     a2.set_yscale("symlog", linthresh=1)
     for ax, key, title, fmt in ((a1, "median_nodes_visited", "Gezilen düğüm (medyan)", "{:.0f}"),
                                 (a2, "median_deviation_pct", "Dijkstra'dan sapma (medyan, %, log)", "{:.1f}")):
         vals = [s[key] for s in stats]
-        bars = ax.bar(names, vals, color=[C_OPT if n in ("DIJKSTRA", "ASTAR") else C_ACCENT for n in names])
-        for b, v in zip(bars, vals):
+        bars = ax.bar(ticks, vals, color=[C_OPT if n in ("DIJKSTRA", "ASTAR") else C_ACCENT for n in names])
+        for b, v in zip(bars, vals, strict=True):
             ax.text(b.get_x() + b.get_width() / 2, b.get_height(), fmt.format(v).replace(".", ","), ha="center", va="bottom",
                     fontsize=9, color=INK)
         ax.set_title(title, loc="left", color=INK, fontsize=11)
@@ -97,7 +99,7 @@ def path_figure(stats: Sequence[dict]) -> Figure:
     return fig
 
 
-def experiment_figure(gaps: dict[str, list[float]]) -> Figure:
+def experiment_figure(gaps: dict[str, list[float]], labels: dict[str, str] | None = None) -> Figure:
     """Senaryo başına optimumdan sapma; kutu grafiği dağılımı, nokta her senaryoyu gösterir."""
     fig, ax = plt.subplots(figsize=(9, 3.8))
     names = [n for n in gaps if gaps[n]]
@@ -105,7 +107,7 @@ def experiment_figure(gaps: dict[str, list[float]]) -> Figure:
         ax.text(0.5, 0.5, "Deney verisi yok.", ha="center", va="center", color=INK_2)
         ax.set_axis_off()
         return fig
-    ax.boxplot([gaps[n] for n in names], tick_labels=names, showfliers=False,
+    ax.boxplot([gaps[n] for n in names], tick_labels=[(labels or {}).get(n, n) for n in names], showfliers=False,
                medianprops={"color": INK}, boxprops={"color": INK_2}, whiskerprops={"color": INK_2},
                capprops={"color": INK_2})
     for i, n in enumerate(names, start=1):

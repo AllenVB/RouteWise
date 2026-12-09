@@ -1,0 +1,20 @@
+# Ruff (Faz 7): hata kalıpları, toplu biçimlendirme değil.
+# F/E4/E7/E9: varsayılan (tanımsız ad, kullanılmayan içe aktarım, sözdizimi)
+# B: bugbear — değiştirilebilir varsayılan argüman, döngü değişkeni kapanışı gibi gerçek hatalar
+# UP: Python 3.12 sözdizimi; I: içe aktarım sırası
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["F", "E4", "E7", "E9", "B", "UP", "I"]
+# UP042 (str + Enum -> StrEnum) str() çıktısını değiştirir ("Weight.DISTANCE" yerine "distance");
+# davranış değişikliği olduğu için uygulanmadı.
+ignore = ["UP042"]
+
+[lint.flake8-bugbear]
+# Değiştirilemez (frozen dataclass): varsayılan argümanda paylaşılması güvenli.
+extend-immutable-calls = ["app.vrp.metaheuristic.simulated_annealing.AnnealParams", "AnnealParams"]
+
+[lint.per-file-ignores]
+# Testlerde FastAPI TestClient ve uygulama, monkeypatch sonrası içe aktarılır.
+"tests/**" = ["E402"]

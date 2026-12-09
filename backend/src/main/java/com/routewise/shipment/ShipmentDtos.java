@@ -62,6 +62,7 @@ public final class ShipmentDtos {
             int serviceTimeMin,
             ShipmentStatus status,
             LocalDate postponedTo,
+            LocalDate deliveryDate,
             Instant createdAt) {}
 
     public record RecipientSummary(Long id, String fullName) {}

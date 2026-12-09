@@ -38,5 +38,17 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      // Test altyapısı ve tip tanımları ölçülmez; main.tsx yalnızca uygulamayı bağlar.
+      // MapView WebGL ister; jsdom'da çalışmaz, testlerde sahtesi kullanılır (src/test/MapViewMock).
+      // router.tsx yalnızca bildirimsel yol tablosu ve tembel yükleyicilerdir.
+      exclude: ['src/test/**', 'src/**/*.test.{ts,tsx}', 'src/main.tsx', 'src/vite-env.d.ts',
+        'src/components/map/MapView.tsx', 'src/router.tsx'],
+      reporter: ['text-summary', 'text', 'html'],
+      // Faz 7 hedefleri; altına düşerse `npm run coverage` başarısız olur.
+      thresholds: { lines: 80, branches: 70 },
+    },
   },
 });

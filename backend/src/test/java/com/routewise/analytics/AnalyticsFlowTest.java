@@ -223,6 +223,21 @@ class AnalyticsFlowTest extends ApiTest {
     }
 
     @Test
+    @DisplayName("tez paketi ZIP olarak, 'tez' adıyla iner; optimizer'a THESIS biçimi gider")
+    void shouldExportThesisBundleAsZip() throws Exception {
+        mvc.perform(get("/api/v1/analytics/export").param("format", "THESIS")
+                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .header("Authorization", bearer("firma@test")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "application/zip"))
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.endsWith("routewise-tez-2026-11-01-2026-11-30.zip\"")));
+        ArgumentCaptor<ExportRequest> sent = ArgumentCaptor.forClass(ExportRequest.class);
+        verify(optimizer).exportReport(sent.capture());
+        assertThat(sent.getValue().format()).isEqualTo("THESIS");
+    }
+
+    @Test
     @DisplayName("hatalı parametre 400 — 500 değil")
     void shouldRejectBadParameters() throws Exception {
         String token = bearer("firma@test");

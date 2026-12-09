@@ -61,12 +61,14 @@ def line_graph(tmp_path):
     prev = 0
     for k, node in enumerate([1, 2, 3, 4, 5], start=1):
         coords[node] = (27.0 - k * STEP, LAT)
-        edges.append((gid, prev, node, 90.0, 9.0)); gid += 1
+        edges.append((gid, prev, node, 90.0, 9.0))
+        gid += 1
         prev = node
     prev = 0
     for k, node in enumerate([11, 12, 13, 14, 15], start=1):
         coords[node] = (27.0 + k * STEP, LAT)
-        edges.append((gid, prev, node, 90.0, 9.0)); gid += 1
+        edges.append((gid, prev, node, 90.0, 9.0))
+        gid += 1
         prev = node
     return build(tmp_path, edges, coords)
 
@@ -111,9 +113,9 @@ def assert_valid_path(graph, r, s, t):
     """Yol kaynakta başlar, hedefte biter ve her adımı gerçek bir kenardır."""
     assert r.path[0] == s and r.path[-1] == t
     total = 0.0
-    for a, b in zip(r.path, r.path[1:]):
+    for a, b in zip(r.path, r.path[1:], strict=False):   # ardışık çiftler: bilerek bir kısa
         nb, ln, _ = graph.neighbors_of(graph.index_of(a))
-        hits = [float(x) for x, y in zip(ln, nb) if int(y) == graph.index_of(b)]
+        hits = [float(x) for x, y in zip(ln, nb, strict=True) if int(y) == graph.index_of(b)]
         assert hits, f"kenar yok: {a} -> {b}"
         total += min(hits)
     assert r.length_m == pytest.approx(total)

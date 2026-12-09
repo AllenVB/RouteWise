@@ -46,6 +46,22 @@ public class User {
 
     protected User() {}
 
+    /**
+     * Sipariş ekranından girilen müşteri: giriş yapamayan alıcı kaydı
+     * ({@code active = false}). Hesabı yoktur; adı ve telefonu siparişte görünür.
+     */
+    public static User customerWithoutLogin(String email, String unusablePasswordHash, String fullName,
+                                            String phone) {
+        User u = new User();
+        u.email = email;
+        u.passwordHash = unusablePasswordHash;
+        u.fullName = fullName;
+        u.phone = phone;
+        u.role = Role.RECIPIENT;
+        u.active = false;
+        return u;
+    }
+
     public Long getId() { return id; }
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }

@@ -134,7 +134,7 @@ class ExperimentFlowTest extends ApiTest {
                 .andExpect(jsonPath("$.summary.claim").value(org.hamcrest.Matchers.startsWith(
                         "RouteWise, 5 senaryoda kanıtlı optimumun ortalama %0,20, en kötü %1,00 içinde; 4 senaryoda optimumu buldu.")))
                 .andExpect(jsonPath("$.summary.claim").value(org.hamcrest.Matchers.containsString(
-                        "Geliş sırası karşısında anlamlı ölçüde daha ucuz (Wilcoxon p = < 0,0001, n = 5).")))
+                        "Geliş sırası karşısında anlamlı ölçüde daha ucuz (Wilcoxon p < 0,0001, n = 5).")))
                 .andReturn().getResponse().getContentAsString();
         long id = Long.parseLong(body.replaceAll("^\\{\"id\":(\\d+).*", "$1"));
 

@@ -44,8 +44,8 @@ public class AnalyticsController {
 
     @GetMapping("/export")
     @Operation(summary = "Rapor indir",
-            description = "XLSX (5 sayfa: özet, dönemsel tasarruf, günlük planlar, Seviye 1, Seviye 2 deneyi) ya "
-                    + "da PDF. Aralık tasarrufla aynı; Seviye 1 aralıktaki karşılaştırmalardan, Seviye 2 son "
+            description = "XLSX (5 sayfa: özet, dönemsel tasarruf, günlük planlar, Seviye 1, Seviye 2 deneyi), "
+                    + "PDF ya da THESIS (tez paketi ZIP: şekiller PNG/SVG, tablolar CSV/LaTeX, sonuç metni). Aralık tasarrufla aynı; Seviye 1 aralıktaki karşılaştırmalardan, Seviye 2 son "
                     + "tamamlanan deneyden.")
     public ResponseEntity<byte[]> export(@RequestParam Format format,
                                          @RequestParam(defaultValue = "MONTH") Period period,

@@ -43,11 +43,17 @@ bitsin" rota başına tek bir süre üst sınırıdır.
 Hazır çözücü (OR-Tools vb.) kullanılmaz; algoritma projeye özgü geliştirilir:
 
 ```
-Clarke-Wright savings  →  2-opt · relocate · exchange · Or-opt  →  simulated annealing
-   (başlangıç çözümü)            (yerel arama)                (tohumlanmış, sıcak başlangıçlı)
+Clarke-Wright · en yakın komşu · geliş sırası  →  yerel arama  →  simulated annealing  →  yerel arama
+        (çok başlangıçlı; en iyisi seçilir)                       (tohumlanmış)            (cilalama)
 ```
 
-Her hamlede kapasite ve maksimum rota süresi olurluluğu kontrol edilir.
+Yerel arama hamleleri: 2-opt, relocate, exchange, Or-opt, **2-opt\*** (iki rotanın
+kuyruk takası) ve **araç takası** (karışık filoda rotayı ekonomik araca geçirir).
+Simulated annealing bunlara ek olarak **boz ve yeniden kur** (yakın durak grubunu söküp
+en ucuz yerlere yeniden ekleme) hamlesini kullanır. Hedef seçilebilir: maliyet, süre ya da
+ikisi birlikte. Karşılaştırılan yöntemlerin çözümleri başlangıç olduğu için RouteWise seçilen
+hedefte hiçbirinden kötü çıkmaz. Her hamlede kapasite ve maksimum rota süresi olurluluğu
+kontrol edilir.
 
 Çözüm kalitesi iki referansa karşı ölçülür: her koşuda hesaplanan **naive baseline**'a
 göre tasarruf yüzdesi, ve küçük örneklerde **DFS-exhaustive** ile bulunan gerçek
@@ -117,6 +123,17 @@ docker compose up -d
 > Sebebi bu makinede 8080–8086 aralığının başka bir projeye ait olmasıdır.
 > `infra/.env` içindeki `BACKEND_PORT` ile değiştirilebilir.
 
+### Demo hesapları
+
+Yalnızca yerel geliştirme içindir (`010-auth.sql`, test bağlamında yüklenmez). Üç hesabın parolası
+aynıdır: `RouteWise!Dev2026`. Gerçek bir kurulumda ilk açılışta değiştirilmelidir.
+
+| Rol | E-posta | Ana ekran |
+|---|---|---|
+| Firma | `firma@routewise.local` | Kargolar, adres doğrulama, planlama, karşılaştırma, raporlar |
+| Kurye | `kurye@routewise.local` | Bugünkü rota, durak, rota değişiklikleri |
+| Alıcı | `alici@routewise.local` | Kargolarım, adreslerim, bildirimler |
+
 ### Doğrulama
 
 ```bash
@@ -126,11 +143,44 @@ curl http://localhost:8090/api/v1/system/status
 Yanıt hem backend'i hem Python servisini ve yüklenen yol grafını göstermelidir:
 9.797 düğüm, 1.259,2 km.
 
-Testler:
+### Testler, coverage ve lint
+
+Hedefler: satır ≥ %80, dal ≥ %70. Üç kod tabanında da eşiğin altına düşmek komutu başarısız yapar.
+
+| Kod tabanı | Test + coverage | Lint |
+|---|---|---|
+| Backend (JaCoCo) | `cd backend && gradle check` — rapor `build/reports/jacoco/test/html` | Derleyici: `-Xlint:deprecation,unchecked` uyarısız |
+| Python (pytest-cov) | `cd infra && docker compose run --rm --no-deps python pytest -q --cov=app --cov-branch --cov-fail-under=80` | `ruff check .` (`python/ruff.toml`) |
+| Frontend (Vitest v8) | `cd frontend && npm run coverage` | `npm run lint` + `npm run typecheck` |
+
+Backend testleri Testcontainers ile gerçek PostgreSQL + PostGIS kullanır; Docker çalışıyor olmalı.
+Gradle yüklü değilse Docker içinden:
 
 ```bash
-docker compose run --rm --no-deps python pytest -q
+cd backend && docker run --rm -v "$(pwd):/src" -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -w /src gradle:8.12-jdk21 gradle check --no-daemon
 ```
+
+## Ekranlar
+
+Yerel ortamda gerçek Bandırma yol grafı ve demo verisiyle alınmıştır.
+
+**Algoritma karşılaştırması — yol bulma (F8).** Haritada iki nokta seçilir; Dijkstra, A*, BFS
+ve DFS aynı düğüm çiftinde koşar. Mor çizgi DFS'in bulduğu ilk yoldur: 4,8 km'lik yolculuk için
+123 km dolanır.
+
+![Yol bulma karşılaştırması](docs/screenshots/f8-yol-bulma.jpg)
+
+**Deney — anlamlılık testi (F8).** Tohumdan üretilen 30 senaryoda RouteWise kanıtlı optimumu
+30/30 buldu; geliş sırası, en yakın komşu ve Clarke-Wright karşısında farklar anlamlı.
+
+![Deney paneli](docs/screenshots/f8-deney.jpg)
+
+**Tasarruf raporları (F9).** Sevk edilen planlar, aynı kargoların geliş sırasıyla karşılaştırılır;
+Excel ve PDF olarak indirilir. **Tez paketi (ZIP)** aynı veriyi tez raporuna hazır verir: başlıksız
+şekiller (PNG 300 dpi + SVG), tablolar (Türkçe Excel'e uygun CSV + LaTeX booktabs), sonuç cümleleri ve
+şekil/tablo altyazıları (`sonuclar.md`).
+
+![Tasarruf raporları](docs/screenshots/f9-raporlar.jpg)
 
 ## Proje yapısı
 
@@ -146,7 +196,9 @@ docs/         mimari, yol planı, analiz dokümanları
 
 | Doküman | İçerik |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Sistem mimarisi — 15 bölüm |
+| [docs/architecture.md](docs/architecture.md) | Sistem mimarisi — 16 bölüm, veri modeli dahil |
+| [docs/known-limitations.md](docs/known-limitations.md) | Bilinen eksikler ve gelecek çalışma |
+| [docs/demo-scenario.md](docs/demo-scenario.md) | Sunum için demo senaryosu ve demo günü verisi (`infra/demo/demo-day.sql`) |
 | [docs/roadmap.md](docs/roadmap.md) | Geliştirme yol planı — 8 faz, 14–18 hafta |
 | [docs/api-contract.md](docs/api-contract.md) | API sözleşmesi — uçlar, hata kodları, yetki matrisi |
 | [docs/RouteWise-Ekran-Wireframe.pdf](docs/RouteWise-Ekran-Wireframe.pdf) | 19 ekranlık arayüz wireframe |

@@ -20,8 +20,8 @@ import app.main as main
 from app.vrp.compare import EXHAUSTIVE, compare_tours
 from app.vrp.exhaustive import MAX_STOPS, exhaustive_tour
 from app.vrp.metaheuristic.simulated_annealing import AnnealParams
-from app.vrp.model import CostParams, InfeasibleError, Stop, Vehicle
-from app.vrp.objective import route_objective, route_duration
+from app.vrp.model import CostParams, InfeasibleError, Vehicle
+from app.vrp.objective import route_duration, route_objective
 from tests.vrp_fixtures import problem
 
 client = TestClient(main.app)

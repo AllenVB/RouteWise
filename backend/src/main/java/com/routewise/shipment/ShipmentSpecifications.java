@@ -1,5 +1,7 @@
 package com.routewise.shipment;
 
+import java.time.LocalDate;
+
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -29,7 +31,23 @@ final class ShipmentSpecifications {
         return (root, query, cb) -> cb.like(cb.lower(root.get("orderNumber")), pattern);
     }
 
-    static Specification<Shipment> filter(ShipmentStatus status, String q) {
-        return Specification.allOf(hasStatus(status), orderNumberContains(q));
+    /**
+     * O günün işi: o güne girilmiş kargolar, artı rotaya o gün yine girecek olanlar
+     * (günü geçmiş ertelenmişler ve günsüz eski bekleyenler) —
+     * {@link ShipmentRepository#findPlannableOn} ile aynı kural, liste ile rota tutarlı kalsın.
+     */
+    static Specification<Shipment> deliveredOn(LocalDate date) {
+        return date == null
+                ? null
+                : (root, query, cb) -> cb.or(
+                        cb.equal(root.get("deliveryDate"), date),
+                        cb.and(cb.equal(root.get("status"), ShipmentStatus.ERTELENDI),
+                                cb.lessThanOrEqualTo(root.get("postponedTo"), date)),
+                        cb.and(cb.equal(root.get("status"), ShipmentStatus.BEKLEMEDE),
+                                cb.isNull(root.get("deliveryDate"))));
+    }
+
+    static Specification<Shipment> filter(ShipmentStatus status, String q, LocalDate date) {
+        return Specification.allOf(hasStatus(status), orderNumberContains(q), deliveredOn(date));
     }
 }

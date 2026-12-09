@@ -233,7 +233,7 @@ function RouteList({ detail, focus, onFocus }: { detail: RunDetail; focus: numbe
                   <tr key={s.id}>
                     <td>{s.sequenceNo}</td>
                     <td>{s.eta ? formatClock(s.eta) : '—'}</td>
-                    <td>{s.orderNumber}</td>
+                    <td className="nowrap">{s.orderNumber}</td>
                     <td>{s.addressText}</td>
                     <td className="muted">{formatKm(s.distanceFromPrevM)} · {formatDuration(s.durationFromPrevS)}</td>
                   </tr>

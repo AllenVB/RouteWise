@@ -156,7 +156,7 @@ class ExperimentIn(CamelModel):
 
 
 class ExportRequest(CamelModel):
-    format: Literal["XLSX", "PDF"]
+    format: Literal["XLSX", "PDF", "THESIS"]
     period: Literal["WEEK", "MONTH", "YEAR"]
     date_from: date
     date_to: date

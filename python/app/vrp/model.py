@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from typing import ClassVar
+from dataclasses import dataclass, field, replace
 from functools import cached_property
+from typing import ClassVar
 
 import numpy as np
 
@@ -77,6 +77,18 @@ class Problem:
     max_duration_s: float | None = None
     # Araçların yola çıktığı düğüm; None ise depo. Dönüş her zaman depoya.
     start_node_id: int | None = None
+    # RouteWise'ın küçülttüğü şey: COST = TL maliyet (+ öncelik cezası), TIME = toplam
+    # rota süresi (eşitlikte ucuz olan), BALANCED = ikisi birlikte. Diğer algoritmalar
+    # hedeften etkilenmez.
+    goal: str = "COST"
+    # BALANCED için ölçek: (maliyet, süre) referansları — rakiplerin en iyileri. Amaç
+    # maliyet/ref_maliyet + süre/ref_süre olur: %1 maliyet = %1 süre.
+    balance: tuple[float, float] | None = None
+
+    def with_goal(self, goal: str, balance: tuple[float, float] | None = None) -> Problem:
+        if goal == self.goal and balance == self.balance:
+            return self
+        return replace(self, goal=goal, balance=balance)
 
     @property
     def size(self) -> int:
@@ -146,6 +158,7 @@ class Problem:
         costs: CostParams | None = None,
         max_duration_s: float | None = None,
         start_node_id: int | None = None,
+        goal: str = "COST",
     ) -> Problem:
         """
         Düğüm sıralı matristen problem indeksli matrise.
@@ -167,6 +180,7 @@ class Problem:
             costs=costs,
             max_duration_s=max_duration_s,
             start_node_id=start_node_id,
+            goal=goal,
         )
 
 

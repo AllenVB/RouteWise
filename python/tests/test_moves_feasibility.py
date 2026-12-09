@@ -15,9 +15,10 @@ import numpy as np
 import pytest
 
 from app.vrp.feasibility import violations
-from app.vrp.localsearch import exchange, or_opt, relocate, two_opt
+from app.vrp.localsearch import exchange, or_opt, relocate, two_opt, two_opt_star, vehicle_swap
 from app.vrp.localsearch.search import local_search
 from app.vrp.localsearch.state import RouteSet
+from app.vrp.metaheuristic import ruin_recreate
 from app.vrp.model import CostParams, Problem, Stop, Vehicle
 from app.vrp.objective import route_duration
 
@@ -26,6 +27,8 @@ OPERATORS = {
     "relocate": relocate,
     "exchange": exchange,
     "or_opt": or_opt,
+    "two_opt_star": two_opt_star,
+    "vehicle_swap": vehicle_swap,
 }
 
 
@@ -102,7 +105,9 @@ def test_every_accepted_candidate_is_feasible_and_every_rejected_is_not(name, se
         else:
             accepted += 1
             assert is_feasible(p, trial), f"{name}: OLURSUZ hamle kabul edildi {changes}"
-    assert accepted > 0
+    # Araç takasının yalnızca birkaç adayı var; sıkı ve farklı kapasitelerde hepsi
+    # olursuz olabilir — o yüzden onda yalnızca adayların denendiği aranır.
+    assert (accepted + rejected if name == "vehicle_swap" else accepted) > 0
 
 
 @pytest.mark.parametrize("workday", [False, True], ids=["kapasite", "kapasite+gun"])
@@ -117,6 +122,42 @@ def test_random_neighbors_never_break_feasibility_when_applied(name, seed, workd
         if ch is not None and rs.delta(ch) is not None:
             rs.apply(ch)
             assert is_feasible(p, rs.routes)
+
+
+@pytest.mark.parametrize("workday", [False, True], ids=["kapasite", "kapasite+gun"])
+@pytest.mark.parametrize("seed", range(8))
+def test_ruin_recreate_keeps_every_stop_once_and_stays_feasible(seed, workday):
+    p = random_problem(seed, workday=workday)
+    rs = RouteSet(p, feasible_start(p))
+    rng = random.Random(seed)
+    made = 0
+    for _ in range(150):
+        ch = ruin_recreate.random_neighbor(rs, rng)
+        if ch is None:
+            continue
+        made += 1
+        merged = [list(ch.get(k, r)) for k, r in enumerate(rs.routes)]
+        assert sorted(s for r in merged for s in r) == list(range(1, p.size + 1))   # kayıp/çift durak yok
+        if rs.delta(ch) is not None:
+            rs.apply(ch)
+            assert is_feasible(p, rs.routes)
+    assert made > 0
+
+
+def test_vehicle_swap_moves_a_route_to_the_cheaper_idle_vehicle():
+    """Durak durak taşıma bunu yapamaz: ara adımda iki araç birden sabit gider yazar."""
+    p = random_problem(3, n=6, vehicles=2)
+    cheap = Vehicle(id=9, capacity_kg=10_000.0, fuel_l_per_100km=6.0, fixed_cost_per_day=100.0)
+    costly = Vehicle(id=8, capacity_kg=10_000.0, fuel_l_per_100km=14.0, fixed_cost_per_day=400.0)
+    p = Problem(depot_node_id=0, stops=p.stops, vehicles=(costly, cheap), distance=p.distance,
+                duration=p.duration, costs=p.costs)
+    rs = RouteSet(p, [list(range(1, 7)), []])
+    before = rs.total
+
+    local_search(rs)
+
+    assert rs.routes[0] == [] and sorted(rs.routes[1]) == list(range(1, 7))
+    assert rs.total < before
 
 
 @pytest.mark.parametrize("workday", [False, True], ids=["kapasite", "kapasite+gun"])

@@ -1,5 +1,7 @@
 package com.routewise.shipment;
 
+import java.time.LocalDate;
+
 import com.routewise.address.Address;
 import com.routewise.address.AddressRepository;
 import com.routewise.common.error.ApiException;
@@ -34,8 +36,8 @@ public class ShipmentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Shipment> list(ShipmentStatus status, String q, Pageable pageable) {
-        return shipments.findAll(ShipmentSpecifications.filter(status, normalizeQuery(q)), pageable);
+    public Page<Shipment> list(ShipmentStatus status, String q, LocalDate date, Pageable pageable) {
+        return shipments.findAll(ShipmentSpecifications.filter(status, normalizeQuery(q), date), pageable);
     }
 
     /** Boş veya yalnızca boşluktan oluşan arama metni filtre sayılmaz. */

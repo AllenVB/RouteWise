@@ -29,6 +29,10 @@ public class Recipient {
 
     protected Recipient() {}
 
+    public Recipient(Long userId) {
+        this.userId = userId;
+    }
+
     public Long getId() { return id; }
     public Long getUserId() { return userId; }
     public Long getDefaultAddressId() { return defaultAddressId; }

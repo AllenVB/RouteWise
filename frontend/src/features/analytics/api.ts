@@ -50,14 +50,16 @@ export function useSavings(r: Range) {
   });
 }
 
-export type Format = 'XLSX' | 'PDF';
+export type Format = 'XLSX' | 'PDF' | 'THESIS';
+
+const extension: Record<Format, string> = { XLSX: 'xlsx', PDF: 'pdf', THESIS: 'zip' };
 
 /** Raporu indirir ve tarayıcıya kaydettirir; dosya adı sunucudan. */
 export function useDownloadReport() {
   return useMutation({
     mutationFn: async ({ range, format }: { range: Range; format: Format }) => {
       const { blob, filename } = await apiFile(`/analytics/export?${query(range, { format })}`,
-        `routewise-rapor.${format === 'XLSX' ? 'xlsx' : 'pdf'}`);
+        `routewise-${format === 'THESIS' ? 'tez' : 'rapor'}.${extension[format]}`);
       saveFile(blob, filename);
       return filename;
     },

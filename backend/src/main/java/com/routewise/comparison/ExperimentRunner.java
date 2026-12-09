@@ -226,7 +226,7 @@ public class ExperimentRunner {
         StringBuilder sb = new StringBuilder("RouteWise, %d senaryoda kanıtlı optimumun ortalama %%%s, en kötü %%%s içinde; %d senaryoda optimumu buldu."
                 .formatted(rw.scenarios(), pct(rw.meanGapPct()), pct(rw.maxGapPct()), rw.optimalCount()));
         for (PairedOut t : tests) {   // BASELINES sırası: en zayıftan en güçlüye
-            sb.append(" %s karşısında %s (Wilcoxon p = %s, n = %d).".formatted(label(t.reference()),
+            sb.append(" %s karşısında %s (Wilcoxon %s, n = %d).".formatted(label(t.reference()),
                     t.significant() ? "anlamlı ölçüde daha ucuz" : "fark anlamlı değil", p(t.wilcoxonP()), t.n()));
         }
         return sb.toString();
@@ -245,8 +245,9 @@ public class ExperimentRunner {
         return String.format(java.util.Locale.ROOT, "%.2f", v).replace('.', ',');
     }
 
+    /** "p < 0,0001" or "p = 0,0123": never "p = < 0,0001". */
     private static String p(double v) {
-        return v < 0.0001 ? "< 0,0001" : String.format(java.util.Locale.ROOT, "%.4f", v).replace('.', ',');
+        return v < 0.0001 ? "p < 0,0001" : "p = " + String.format(java.util.Locale.ROOT, "%.4f", v).replace('.', ',');
     }
 
     private static double median(List<Double> sorted) {

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { Badge } from '../../components/ui/Badge';
 import { ApiError } from '../../lib/apiClient';
 import {
-  addDays, formatClock, formatDate, formatDateTime, formatNumber, shipmentLabel, todayInDepot,
+  addDays, formatDate, formatDateTime, formatNumber, formatWhen, shipmentLabel, todayInDepot,
 } from '../../lib/format';
 import { useMyShipment, useMyShipments, usePostpone, type MyShipment } from './api';
 
@@ -156,9 +156,9 @@ function PostponeCard({ shipment }: { shipment: MyShipment }) {
 
 /** Alıcının bilmek istediği tek cümle: ne zaman geliyor ya da ne oldu. */
 function expectation(s: MyShipment): string {
-  if (s.status === 'TESLIM_EDILDI') return s.actualArrival ? `Teslim edildi · ${formatClock(s.actualArrival)}` : 'Teslim edildi';
+  if (s.status === 'TESLIM_EDILDI') return s.actualArrival ? `Teslim edildi · ${formatWhen(s.actualArrival)}` : 'Teslim edildi';
   if (s.stopStatus === 'ULASILAMADI') return 'Teslim edilemedi; yeniden planlanacak';
   if (s.status === 'ERTELENDI' && s.postponedTo) return `Ertelendi · ${formatDate(s.postponedTo)}`;
-  if (s.eta) return `Tahmini teslim ${formatClock(s.eta)}`;
+  if (s.eta) return `Tahmini teslim ${formatWhen(s.eta)}`;
   return 'Henüz planlanmadı';
 }

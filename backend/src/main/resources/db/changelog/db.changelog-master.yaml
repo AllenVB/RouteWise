@@ -39,3 +39,5 @@ databaseChangeLog:
       file: db/changelog/changes/038-tour-comparison-runs.sql
   - include:
       file: db/changelog/changes/039-experiments.sql
+  - include:
+      file: db/changelog/changes/040-shipment-delivery-date.sql

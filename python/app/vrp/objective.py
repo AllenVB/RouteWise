@@ -152,6 +152,12 @@ def arrival_offsets(problem: Problem, stops: Sequence[int]) -> list[float]:
     return out
 
 
+COST = "COST"
+TIME = "TIME"
+BALANCED = "BALANCED"
+TIE_BREAK = 1e-3
+
+
 def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> float:
     """
     Algoritmaların küçülttüğü değer. Maliyet modeli yoksa mesafe (Faz 2).
@@ -174,6 +180,20 @@ def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) ->
         prev = i
     dist += d[prev][DEPOT]
     c = problem.costs
+    if problem.goal == BALANCED and problem.balance is not None:
+        clock += t[prev][DEPOT]
+        cost_ref, time_ref = problem.balance
+        money = 0.0 if c is None else (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
+                                       + clock * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day
+                                       + c.priority_penalty * weighted / 3600.0)
+        return money / cost_ref + clock / time_ref
+    if problem.goal == TIME:
+        clock += t[prev][DEPOT]
+        # Süre hedefi: toplam rota süresi; eşit sürede ucuz çözüm seçilsin diye
+        # maliyet çok küçük bir ağırlıkla eklenir (saniyenin binde biri / TL).
+        money = 0.0 if c is None else (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
+                                       + clock * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day)
+        return clock + TIE_BREAK * money
     if c is None:
         return dist
     clock += t[prev][DEPOT]

@@ -74,7 +74,7 @@ export function ShipmentListPage() {
                   const deletable = s.status === 'BEKLEMEDE' || s.status === 'ERTELENDI';
                   return (
                     <tr key={s.id}>
-                      <td><b>{s.orderNumber}</b></td>
+                      <td className="nowrap"><b>{s.orderNumber}</b></td>
                       <td>{s.recipient.fullName ?? '—'}</td>
                       <td>
                         {s.address.text ?? '—'}{' '}

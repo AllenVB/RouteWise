@@ -1,0 +1,119 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { todayInDepot } from '../../lib/format';
+import { renderAt, signedInAs } from '../../test/render';
+import { apiError, server } from '../../test/server';
+import { OrdersPage } from './OrdersPage';
+
+const inside = {
+  withinServiceArea: true, snappedNodeId: 1902, snapDistanceM: 7.4, reverseGeocoded: 'Cumhuriyet Caddesi',
+  distanceToNearestM: 1800, outlier: false, acceptable: true, warnings: [], blockers: [],
+};
+const outside = {
+  withinServiceArea: false, snappedNodeId: null, snapDistanceM: null, reverseGeocoded: null,
+  distanceToNearestM: null, outlier: false, acceptable: false, warnings: [],
+  blockers: ['Nokta Bandırma hizmet alanının dışında.'],
+};
+const page = (content: unknown[]) => ({ content, page: 0, size: 200, totalElements: content.length, totalPages: 1 });
+const order = (extra: object = {}) => ({
+  id: 70, orderNumber: 'BND-2026-00070', recipient: { id: 9, fullName: 'Ayşe Yılmaz' },
+  address: { id: 30, text: 'Cumhuriyet Caddesi, Bandırma', verificationStatus: 'DOGRULANDI' },
+  weightKg: 4.5, priority: 0, serviceTimeMin: 5, status: 'BEKLEMEDE', postponedTo: null,
+  deliveryDate: todayInDepot(), createdAt: '2026-12-09T08:00:00Z', ...extra,
+});
+
+describe('OrdersPage', () => {
+  let listed: unknown[];
+
+  beforeEach(() => {
+    signedInAs('COMPANY');
+    listed = [];
+    server.use(
+      http.get('/api/v1/shipments', () => HttpResponse.json(page(listed))),
+      http.post('/api/v1/addresses/validate', async ({ request }) => {
+        const p = (await request.json()) as { lat: number };
+        return HttpResponse.json(p.lat > 40.9 ? outside : inside);
+      }),
+    );
+  });
+
+  async function fill(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByLabelText('Müşteri adı'), 'Ayşe Yılmaz');
+    await user.type(screen.getByLabelText('Ağırlık (kg)'), '4.5');
+  }
+
+  it('should keep confirm disabled until an accepted point is picked', async () => {
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+    await fill(user);
+
+    expect(screen.getByRole('button', { name: 'Siparişi onayla' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: "Haritada İstanbul'a tıkla" }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bandırma hizmet alanının dışında');
+    expect(screen.getByRole('button', { name: 'Siparişi onayla' })).toBeDisabled();
+  });
+
+  it('should save the order with the picked point and list it under its day', async () => {
+    let sent: unknown;
+    server.use(http.post('/api/v1/orders', async ({ request }) => {
+      sent = await request.json();
+      listed = [order()];
+      return HttpResponse.json(order(), { status: 201 });
+    }));
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: "Haritada Bandırma'ya tıkla" }));
+    expect(await screen.findByText('Adres: Cumhuriyet Caddesi, Bandırma')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Siparişi onayla' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('BND-2026-00070 kaydedildi');
+    expect(sent).toEqual({
+      customerName: 'Ayşe Yılmaz', weightKg: 4.5, deliveryDate: todayInDepot(), location: { lat: 40.3521, lon: 27.9767 },
+    });
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Ayşe Yılmaz')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Bu günün rotasını oluştur/ })).toHaveAttribute('href', `/firma/rota?gun=${todayInDepot()}`);
+    // Form temizlenir, gün kalır: arka arkaya aynı güne sipariş girilir.
+    expect(screen.getByLabelText('Müşteri adı')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Siparişi onayla' })).toBeDisabled();
+  });
+
+  it('should show validation errors without calling the server', async () => {
+    let called = false;
+    server.use(http.post('/api/v1/orders', () => { called = true; return HttpResponse.json({}, { status: 201 }); }));
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+    await user.click(await screen.findByRole('button', { name: "Haritada Bandırma'ya tıkla" }));
+    await screen.findByText('Adres: Cumhuriyet Caddesi, Bandırma');
+
+    await user.click(screen.getByRole('button', { name: 'Siparişi onayla' }));
+
+    expect(await screen.findByText('Müşteri adı gerekli.')).toBeInTheDocument();
+    expect(screen.getByText('Ağırlık gerekli.')).toBeInTheDocument();
+    expect(called).toBe(false);
+  });
+
+  it('should show the server error when the order cannot be saved', async () => {
+    server.use(http.post('/api/v1/orders', () =>
+      HttpResponse.json(apiError('TOO_FAR_FROM_ROAD', 'Nokta yola çok uzak.'), { status: 422 })));
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+    await fill(user);
+    await user.click(screen.getByRole('button', { name: "Haritada Bandırma'ya tıkla" }));
+    await screen.findByText('Adres: Cumhuriyet Caddesi, Bandırma');
+
+    await user.click(screen.getByRole('button', { name: 'Siparişi onayla' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nokta yola çok uzak.');
+  });
+
+  it('should show an empty day', async () => {
+    renderAt('/firma/siparisler', <OrdersPage />);
+    expect(await screen.findByText('Bu gün için sipariş yok.')).toBeInTheDocument();
+  });
+});
