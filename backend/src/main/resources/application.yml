@@ -46,6 +46,12 @@ routewise:
     # Alıcının günlük adres değiştirme hakkı — rota titreşimini önler.
     max-changes-per-day: 2
 
+  goal-policy:
+    # Otomatik hedef (AUTO): günün kargo sayısı bu eşiğin altındaysa en düşük maliyet,
+    # üst eşiğin üstündeyse en kısa süre (kargolar gününde dağıtılsın), arasında dengeli.
+    economy-below: 5
+    fast-above: 10
+
   reroute:
     # Bir rotaya bu aralıktan sık gelen değişiklikler tek optimizasyonda birleşir.
     debounce: 500ms

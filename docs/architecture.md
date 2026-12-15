@@ -7,11 +7,13 @@
 **Kapsam: Bandırma içi kargo dağıtımı, tek dağıtım merkezi.**
 
 Çözülen problem: **CVRP + maksimum rota süresi** (Capacitated Vehicle Routing Problem,
-tek depo, çalışma günü süre sınırı ile), **dağıtım sırasında dinamik yeniden rotalama** ile.
+çalışma günü süre sınırı ile; her depo kendi planını çözer), **dağıtım sırasında dinamik yeniden rotalama** ile.
 
 | Boyut | Modelleme |
 |---|---|
-| Dağıtım merkezi | **tek** depo — kargo şirketinin Bandırma şubesi |
+| Dağıtım merkezi | **üç** depo (merkez, batı, doğu); sipariş girilirken fiyat/performans olarak en uygun ve yeri olan depoya atanır (`DepotAssigner`), o deponun araçlarıyla dağıtılır; depo bilgisi olmayan eski kargolar merkezdedir |
+| Depo kapasitesi | depoda bekleyen kargo (kg) kapasiteyi aşamaz; dolu depo yeni sipariş almaz |
+| RouteWise hedefi | `AUTO`: kargo sayısı < 5 maliyet, > 10 süre, arası dengeli (`routewise.goal-policy`) |
 | Araç kapasitesi | **sert kısıt** |
 | Çalışma günü süresi | **sert kısıt** (maksimum rota süresi) |
 | Teslimat önceliği | amaç fonksiyonunda ceza katsayısı |

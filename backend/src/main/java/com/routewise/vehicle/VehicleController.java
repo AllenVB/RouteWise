@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -35,9 +36,9 @@ public class VehicleController {
             BigDecimal fixedCostPerDay) {}
 
     @GetMapping
-    @Operation(summary = "Aktif filo", description = "Deponun aktif araçları.")
-    public List<VehicleResponse> list() {
-        return vehicles.findByDepotIdAndActiveTrueOrderByIdAsc(depots.primary().getId()).stream()
+    @Operation(summary = "Aktif filo", description = "Deponun aktif araçları (depo verilmezse merkez).")
+    public List<VehicleResponse> list(@RequestParam(required = false) Long depotId) {
+        return vehicles.findByDepotIdAndActiveTrueOrderByIdAsc(depots.byIdOrPrimary(depotId).getId()).stream()
                 .map(v -> new VehicleResponse(v.getId(), v.getPlate(), v.getCapacityKg(),
                         v.getCapacityVolumeM3(), v.getFuelLPer100km(), v.getFuelType(),
                         v.getFixedCostPerDay()))

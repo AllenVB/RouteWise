@@ -7,6 +7,7 @@ import { MapView, type MapMarker } from '../../components/map/MapView';
 import { Badge } from '../../components/ui/Badge';
 import { ApiError } from '../../lib/apiClient';
 import { formatDate, formatNumber, shipmentLabel, todayInDepot } from '../../lib/format';
+import { depotOf, useDepots } from '../depots/api';
 import { useDeleteShipment } from '../shipments/api';
 import { useValidatePoint } from '../verification/api';
 import { useCreateOrder, useDayOrders } from './api';
@@ -40,6 +41,8 @@ export function OrdersPage() {
   const create = useCreateOrder();
   const orders = useDayOrders(day);
   const remove = useDeleteShipment();
+  const depots = useDepots();
+  const depotName = (id: number | null | undefined) => depotOf(id, depots.data ?? [])?.name ?? '—';
   const { errors } = form.formState;
 
   const pointOk = check.data?.acceptable === true;
@@ -59,7 +62,8 @@ export function OrdersPage() {
       },
       {
         onSuccess: (s) => {
-          setSaved(`${s.orderNumber} kaydedildi · ${s.address.text ?? ''}`);
+          const to = s.depotId != null && depots.data ? ` · depo: ${depotName(s.depotId)}` : '';
+          setSaved(`${s.orderNumber} kaydedildi${to} · ${s.address.text ?? ''}`);
           form.reset({ customerName: '', phone: '', weightKg: undefined, deliveryDate: v.deliveryDate, addressNote: '' });
           setPoint(null);
         },
@@ -139,7 +143,7 @@ export function OrdersPage() {
         {orders.data && orders.data.length > 0 && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Sipariş no</th><th>Müşteri</th><th>Adres</th><th>Ağırlık</th><th>Durum</th><th /></tr></thead>
+              <thead><tr><th>Sipariş no</th><th>Müşteri</th><th>Adres</th><th>Ağırlık</th><th>Depo</th><th>Durum</th><th /></tr></thead>
               <tbody>
                 {orders.data.map((s) => (
                   <tr key={s.id}>
@@ -147,6 +151,7 @@ export function OrdersPage() {
                     <td>{s.recipient.fullName ?? '—'}</td>
                     <td>{s.address.text ?? '—'}</td>
                     <td className="nowrap">{formatNumber(s.weightKg)} kg</td>
+                    <td className="nowrap">{depotName(s.depotId)}</td>
                     <td><Badge {...shipmentLabel[s.status]} /></td>
                     <td>
                       {s.status === 'BEKLEMEDE' && (

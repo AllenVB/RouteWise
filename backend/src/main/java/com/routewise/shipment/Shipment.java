@@ -55,6 +55,10 @@ public class Shipment {
     @Column(name = "delivery_date")
     private LocalDate deliveryDate;
 
+    /** The depot the shipment waits in and is delivered from; null = the central depot. */
+    @Column(name = "depot_id")
+    private Long depotId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -80,6 +84,12 @@ public class Shipment {
         this.deliveryDate = deliveryDate;
     }
 
+    /** Routes the shipment to a depot: it is stored there and that depot's fleet delivers it. */
+    public void assignTo(Long depotId) {
+        this.depotId = depotId;
+    }
+
+    public Long getDepotId() { return depotId; }
     public Long getId() { return id; }
     public String getOrderNumber() { return orderNumber; }
     public Long getRecipientId() { return recipientId; }

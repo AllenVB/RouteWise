@@ -41,7 +41,8 @@ public class ShipmentMapper {
                 s.getStatus(),
                 s.getPostponedTo(),
                 s.getDeliveryDate(),
-                s.getCreatedAt());
+                s.getCreatedAt(),
+                s.getDepotId());
     }
 
     private RecipientSummary recipientSummary(Long recipientId) {

@@ -41,3 +41,7 @@ databaseChangeLog:
       file: db/changelog/changes/039-experiments.sql
   - include:
       file: db/changelog/changes/040-shipment-delivery-date.sql
+  - include:
+      file: db/changelog/changes/041-multi-depot.sql
+  - include:
+      file: db/changelog/changes/901-seed-depots.sql

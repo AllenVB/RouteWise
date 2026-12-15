@@ -98,7 +98,8 @@ class OptimizationServiceTest {
 
         service = new OptimizationService(plans, depots, vehicles, shipments, addresses, costs,
                 matrices, optimizer, runs, routes, stops, tx,
-                Clock.fixed(Instant.parse("2026-10-30T05:00:00Z"), ZoneId.of("Europe/Istanbul")));
+                Clock.fixed(Instant.parse("2026-10-30T05:00:00Z"), ZoneId.of("Europe/Istanbul")),
+                new GoalPolicyProperties(5, 10));
 
         plan = new DeliveryPlan(1L, DAY, 1L);
         ReflectionTestUtils.setField(plan, "id", 88L);
@@ -110,7 +111,8 @@ class OptimizationServiceTest {
         when(depot.getSnappedNodeId()).thenReturn(DEPOT_NODE);
         when(depot.getOpeningTime()).thenReturn(LocalTime.of(8, 0));
         when(depot.getMaxRouteDurationMin()).thenReturn(540);
-        when(depots.primary()).thenReturn(depot);
+        when(depots.byId(1L)).thenReturn(depot);
+        when(depots.primaryId()).thenReturn(1L);
 
         when(vehicles.findByDepotIdAndActiveTrueOrderByIdAsc(1L)).thenReturn(List.of(
                 new Vehicle(1L, 1L, "10 ABC 001", new BigDecimal("1200")),
@@ -159,7 +161,7 @@ class OptimizationServiceTest {
 
     /** Two verified shipments (1, 2) and one whose address went back to the queue (3). */
     private void givenDay() {
-        when(shipments.findPlannableOn(DAY)).thenReturn(List.of(
+        when(shipments.findPlannableOnAt(DAY, 1L, true)).thenReturn(List.of(
                 shipment(1, 31, "2.50", 5), shipment(2, 32, "5.00", 10), shipment(3, 33, "1.00", 5)));
         when(addresses.findAllById(anyList())).thenReturn(List.of(
                 address(31, 101, true), address(32, 102, true), address(33, 103, false)));
@@ -195,7 +197,7 @@ class OptimizationServiceTest {
         void verifiedButUnsnappedHasItsOwnReason() {
             Address unsnapped = address(34, 0, true);
             ReflectionTestUtils.setField(unsnapped, "snappedNodeId", null);
-            when(shipments.findPlannableOn(DAY)).thenReturn(List.of(
+            when(shipments.findPlannableOnAt(DAY, 1L, true)).thenReturn(List.of(
                     shipment(1, 31, "2.50", 5), shipment(4, 34, "1.00", 5)));
             when(addresses.findAllById(anyList())).thenReturn(List.of(address(31, 101, true), unsnapped));
             givenOptimizerReturns(solution("GREEDY_NN", 500, 1), solution("NAIVE", 500, 1));
@@ -321,7 +323,7 @@ class OptimizationServiceTest {
         @Test
         @DisplayName("Hiç doğrulanmış kargo yoksa NO_FEASIBLE_SOLUTION, açıklayıcı mesajla")
         void nothingRoutable() {
-            when(shipments.findPlannableOn(DAY)).thenReturn(List.of(shipment(3, 33, "1.00", 5)));
+            when(shipments.findPlannableOnAt(DAY, 1L, true)).thenReturn(List.of(shipment(3, 33, "1.00", 5)));
             when(addresses.findAllById(anyList())).thenReturn(List.of(address(33, 103, false)));
 
             assertThatThrownBy(() -> service.optimize(88L, null))
@@ -460,6 +462,21 @@ class OptimizationServiceTest {
                     new RunDtos.OptimizeRequest(Algorithm.SAVINGS, null, 5L, null)))
                     .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
             verify(optimizer, never()).optimize(any());
+        }
+
+        @Test
+        @DisplayName("AUTO hedef günün kargo sayısından çözülür ve yanıtta döner")
+        void autoGoalResolvedFromShipmentCount() {
+            givenDay();   // iki rotalanabilir kargo: alt eşiğin altı -> maliyet
+            givenOptimizerReturns(solution("ROUTEWISE", 800, 2, 1), solution("NAIVE", 1000, 1, 2));
+
+            var response = service.optimize(88L,
+                    new RunDtos.OptimizeRequest(Algorithm.ROUTEWISE, null, null, null, Goal.AUTO));
+
+            var sent = ArgumentCaptor.forClass(OptimizeRequest.class);
+            verify(optimizer).optimize(sent.capture());
+            assertThat(sent.getValue().goal()).isEqualTo("COST");
+            assertThat(response.goal()).isEqualTo(Goal.COST);
         }
 
         @Test

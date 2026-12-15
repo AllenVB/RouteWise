@@ -1,5 +1,7 @@
 package com.routewise.depot;
 
+import java.math.BigDecimal;
+
 import java.time.LocalTime;
 
 import jakarta.persistence.Column;
@@ -11,7 +13,7 @@ import jakarta.persistence.Table;
 
 import org.locationtech.jts.geom.Point;
 
-/** Distribution centre. Schema owned by Liquibase; seeded, no management screen. */
+/** Distribution centre. Schema owned by Liquibase; seeded. Shipments wait here until delivered. */
 @Entity
 @Table(name = "depots")
 public class Depot {
@@ -42,6 +44,10 @@ public class Depot {
     @Column(name = "max_route_duration_min", nullable = false)
     private Integer maxRouteDurationMin;
 
+    /** How much waiting cargo the depot can hold; a full depot gets no new orders. */
+    @Column(name = "capacity_kg", nullable = false)
+    private BigDecimal capacityKg;
+
     protected Depot() {}
 
     /** Visible for tests; production depots come from the seed. */
@@ -53,6 +59,13 @@ public class Depot {
         this.openingTime = LocalTime.of(8, 0);
         this.closingTime = LocalTime.of(18, 0);
         this.maxRouteDurationMin = 540;
+        this.capacityKg = new BigDecimal("5000");
+    }
+
+    /** Visible for tests. */
+    Depot(Long id, String name, Point location, Long snappedNodeId, BigDecimal capacityKg) {
+        this(id, name, location, snappedNodeId);
+        this.capacityKg = capacityKg;
     }
 
     void snapTo(long nodeId) {
@@ -67,4 +80,5 @@ public class Depot {
     public LocalTime getOpeningTime() { return openingTime; }
     public LocalTime getClosingTime() { return closingTime; }
     public Integer getMaxRouteDurationMin() { return maxRouteDurationMin; }
+    public BigDecimal getCapacityKg() { return capacityKg; }
 }

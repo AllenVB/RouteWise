@@ -63,7 +63,9 @@ public final class ShipmentDtos {
             ShipmentStatus status,
             LocalDate postponedTo,
             LocalDate deliveryDate,
-            Instant createdAt) {}
+            Instant createdAt,
+            /** The depot it waits in; null = the central depot (older records). */
+            Long depotId) {}
 
     public record RecipientSummary(Long id, String fullName) {}
 

@@ -8,7 +8,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 import com.routewise.auth.AuthenticatedUser;
+import com.routewise.optimization.GoalPolicyProperties;
 import com.routewise.optimization.OptimizationService;
+import com.routewise.optimization.RunDtos.GoalPolicy;
 import com.routewise.optimization.RunDtos.OptimizeRequest;
 import com.routewise.optimization.RunDtos.OptimizeResponse;
 import com.routewise.optimization.RunDtos.RunSummary;
@@ -38,27 +40,31 @@ public class PlanController {
     private final OptimizationService optimization;
     private final RunService runs;
     private final DispatchService dispatch;
+    private final GoalPolicyProperties goalPolicy;
 
     public PlanController(PlanService plans, OptimizationService optimization, RunService runs,
-                          DispatchService dispatch) {
+                          DispatchService dispatch, GoalPolicyProperties goalPolicy) {
+        this.goalPolicy = goalPolicy;
         this.plans = plans;
         this.optimization = optimization;
         this.runs = runs;
         this.dispatch = dispatch;
     }
 
-    public record OpenPlanRequest(@NotNull(message = "Tarih gerekli.") LocalDate date) {}
+    /** @param depotId the depot whose plan this is; null = the central depot */
+    public record OpenPlanRequest(@NotNull(message = "Tarih gerekli.") LocalDate date, Long depotId) {}
 
-    public record PlanResponse(Long id, LocalDate date, PlanStatus status, Instant createdAt) {
+    public record PlanResponse(Long id, LocalDate date, PlanStatus status, Instant createdAt, Long depotId) {
         static PlanResponse of(DeliveryPlan p) {
-            return new PlanResponse(p.getId(), p.getPlanDate(), p.getStatus(), p.getCreatedAt());
+            return new PlanResponse(p.getId(), p.getPlanDate(), p.getStatus(), p.getCreatedAt(), p.getDepotId());
         }
     }
 
     @GetMapping
-    @Operation(summary = "Günün planı", description = "Plan yoksa 404.")
-    public PlanResponse forDate(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return PlanResponse.of(plans.forDate(date));
+    @Operation(summary = "Günün planı", description = "Deponun o günkü planı (depo verilmezse merkez). Plan yoksa 404.")
+    public PlanResponse forDate(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                @RequestParam(required = false) Long depotId) {
+        return PlanResponse.of(plans.forDate(date, depotId));
     }
 
     @PostMapping
@@ -66,7 +72,7 @@ public class PlanController {
             description = "Aynı gün için tekrar çağrılırsa mevcut planı 200 ile döndürür; yeni plan 201.")
     public ResponseEntity<PlanResponse> open(@Valid @RequestBody OpenPlanRequest body,
                                              @AuthenticationPrincipal AuthenticatedUser caller) {
-        PlanService.Opened opened = plans.open(body.date(), caller.id());
+        PlanService.Opened opened = plans.open(body.date(), body.depotId(), caller.id());
         return ResponseEntity.status(opened.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(PlanResponse.of(opened.plan()));
     }
@@ -95,6 +101,14 @@ public class PlanController {
                     """)
     public DispatchService.DispatchResult dispatch(@PathVariable Long id) {
         return dispatch.dispatch(id);
+    }
+
+    @GetMapping("/goal-policy")
+    @Operation(summary = "Otomatik hedef kuralı",
+            description = "AUTO hedefinin eşikleri: economyBelow'dan az kargo maliyet, fastAbove'dan fazla "
+                    + "kargo süre, arası dengeli.")
+    public GoalPolicy goalPolicy() {
+        return new GoalPolicy(goalPolicy.economyBelow(), goalPolicy.fastAbove());
     }
 
     @GetMapping("/{id}/runs")

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import jakarta.validation.Valid;
 
 import com.routewise.common.PageResponse;
+import com.routewise.depot.DepotService;
 import com.routewise.shipment.ShipmentDtos.CreateRequest;
 import com.routewise.shipment.ShipmentDtos.ShipmentResponse;
 import com.routewise.shipment.ShipmentDtos.UpdateRequest;
@@ -36,22 +37,27 @@ public class ShipmentController {
 
     private final ShipmentService service;
     private final ShipmentMapper mapper;
+    private final DepotService depots;
 
-    public ShipmentController(ShipmentService service, ShipmentMapper mapper) {
+    public ShipmentController(ShipmentService service, ShipmentMapper mapper, DepotService depots) {
         this.service = service;
         this.mapper = mapper;
+        this.depots = depots;
     }
 
     @GetMapping
-    @Operation(summary = "Kargo listesi", description = "Sayfalı; duruma, sipariş numarasına ve teslim gününe (`date`) göre filtrelenebilir.")
+    @Operation(summary = "Kargo listesi",
+            description = "Sayfalı; duruma, sipariş numarasına, teslim gününe (`date`) ve depoya (`depotId`) göre filtrelenebilir.")
     public PageResponse<ShipmentResponse> list(
             @RequestParam(required = false) ShipmentStatus status,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Long depotId,
             @PageableDefault(size = 25, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable) {
 
-        return PageResponse.of(service.list(status, q, date, pageable), mapper::toResponse);
+        boolean central = depotId != null && depotId.equals(depots.primaryId());
+        return PageResponse.of(service.list(status, q, date, depotId, central, pageable), mapper::toResponse);
     }
 
     @GetMapping("/{id}")

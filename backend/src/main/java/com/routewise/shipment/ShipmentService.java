@@ -37,7 +37,15 @@ public class ShipmentService {
 
     @Transactional(readOnly = true)
     public Page<Shipment> list(ShipmentStatus status, String q, LocalDate date, Pageable pageable) {
-        return shipments.findAll(ShipmentSpecifications.filter(status, normalizeQuery(q), date), pageable);
+        return list(status, q, date, null, false, pageable);
+    }
+
+    /** @param central whether {@code depotId} is the central depot, which also holds depot-less records */
+    @Transactional(readOnly = true)
+    public Page<Shipment> list(ShipmentStatus status, String q, LocalDate date, Long depotId, boolean central,
+                               Pageable pageable) {
+        return shipments.findAll(
+                ShipmentSpecifications.filter(status, normalizeQuery(q), date, depotId, central), pageable);
     }
 
     /** Boş veya yalnızca boşluktan oluşan arama metni filtre sayılmaz. */

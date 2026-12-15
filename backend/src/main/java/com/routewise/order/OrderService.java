@@ -10,6 +10,7 @@ import com.routewise.address.AddressDtos.ValidationResult;
 import com.routewise.address.AddressService;
 import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
+import com.routewise.depot.Depot;
 import com.routewise.recipient.Recipient;
 import com.routewise.recipient.RecipientRepository;
 import com.routewise.shipment.OrderNumberGenerator;
@@ -47,10 +48,12 @@ public class OrderService {
     private final OrderNumberGenerator orderNumbers;
     private final PasswordEncoder passwords;
     private final Clock clock;
+    private final DepotAssigner depots;
 
     public OrderService(UserRepository users, RecipientRepository recipients, AddressService addresses,
                         ShipmentRepository shipments, OrderNumberGenerator orderNumbers,
-                        PasswordEncoder passwords, Clock clock) {
+                        PasswordEncoder passwords, Clock clock, DepotAssigner depots) {
+        this.depots = depots;
         this.users = users;
         this.recipients = recipients;
         this.addresses = addresses;
@@ -70,6 +73,9 @@ public class OrderService {
         // Sokak adı adres metni için de kullanılır; create() kontrolü yeniden yapar.
         ValidationResult check = addresses.validate(loc.lat(), loc.lon(), null);
         AddressService.requireAcceptable(check);
+        // Kargo, fiyat/performans olarak en uygun ve yeri olan depoda bekler, oradan dağıtılır.
+        // Yazmadan önce seçilir: depolar doluysa hiçbir kayıt oluşmasın.
+        Depot depot = depots.choose(check.snappedNodeId(), req.weightKg(), req.deliveryDate());
 
         Long recipientId = recipientFor(req.customerName().trim(), blankToNull(req.phone()));
         Address address = addresses.create(recipientId,
@@ -77,9 +83,11 @@ public class OrderService {
                         null, null, loc));
         addresses.verify(address.getId(), companyUserId);
 
-        Shipment saved = shipments.save(new Shipment(orderNumbers.next(), recipientId, address.getId(),
-                req.weightKg(), req.deliveryDate()));
-        log.info("siparis olusturuldu: {} ({})", saved.getOrderNumber(), req.deliveryDate());
+        Shipment shipment = new Shipment(orderNumbers.next(), recipientId, address.getId(),
+                req.weightKg(), req.deliveryDate());
+        shipment.assignTo(depot.getId());
+        Shipment saved = shipments.save(shipment);
+        log.info("siparis olusturuldu: {} ({}) -> {}", saved.getOrderNumber(), req.deliveryDate(), depot.getName());
         return saved;
     }
 

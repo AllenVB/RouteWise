@@ -117,7 +117,10 @@ public class RunService {
 
     private RunDetail build(OptimizationRun run, List<PlannedRoute> runRoutes, boolean withGeometry) {
         Long runId = run.getId();
-        Depot depot = depots.primary();
+        // Rotanın başladığı depo, planın deposudur.
+        Depot depot = plans.findById(run.getPlanId())
+                .map(p -> depots.byIdOrPrimary(p.getDepotId()))
+                .orElseGet(depots::primary);
 
         Map<Long, List<RouteStop>> stopsByRoute = stops
                 .findByRouteIdInOrderByRouteIdAscSequenceNoAsc(

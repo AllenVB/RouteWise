@@ -32,6 +32,12 @@ describe('OrdersPage', () => {
     listed = [];
     server.use(
       http.get('/api/v1/shipments', () => HttpResponse.json(page(listed))),
+      http.get('/api/v1/depots', () => HttpResponse.json([
+        { id: 1, name: 'Merkez Depo', addressText: null, lat: 40.35, lon: 27.97, capacityKg: 6000, storedKg: 0,
+          storedCount: 0, occupancyPct: 0, central: true, vehicles: [] },
+        { id: 3, name: 'Doğu Depo', addressText: null, lat: 40.34, lon: 27.99, capacityKg: 4000, storedKg: 0,
+          storedCount: 0, occupancyPct: 0, central: false, vehicles: [] },
+      ])),
       http.post('/api/v1/addresses/validate', async ({ request }) => {
         const p = (await request.json()) as { lat: number };
         return HttpResponse.json(p.lat > 40.9 ? outside : inside);
@@ -60,8 +66,8 @@ describe('OrdersPage', () => {
     let sent: unknown;
     server.use(http.post('/api/v1/orders', async ({ request }) => {
       sent = await request.json();
-      listed = [order()];
-      return HttpResponse.json(order(), { status: 201 });
+      listed = [{ ...order(), depotId: 3 }];
+      return HttpResponse.json({ ...order(), depotId: 3 }, { status: 201 });
     }));
     const user = userEvent.setup();
     renderAt('/firma/siparisler', <OrdersPage />);
@@ -71,12 +77,14 @@ describe('OrdersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Siparişi onayla' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('BND-2026-00070 kaydedildi');
+    // Sunucu siparişi en uygun depoya yönlendirir; sayfa nereye gittiğini söyler.
+    expect(await screen.findByRole('status')).toHaveTextContent('BND-2026-00070 kaydedildi · depo: Doğu Depo');
     expect(sent).toEqual({
       customerName: 'Ayşe Yılmaz', weightKg: 4.5, deliveryDate: todayInDepot(), location: { lat: 40.3521, lon: 27.9767 },
     });
     const table = await screen.findByRole('table');
     expect(within(table).getByText('Ayşe Yılmaz')).toBeInTheDocument();
+    expect(within(table).getByText('Doğu Depo')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Bu günün rotasını oluştur/ })).toHaveAttribute('href', `/firma/rota?gun=${todayInDepot()}`);
     // Form temizlenir, gün kalır: arka arkaya aynı güne sipariş girilir.
     expect(screen.getByLabelText('Müşteri adı')).toHaveValue('');

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { MapView, type LngLat, type MapLine, type MapMarker } from '../../components/map/MapView';
@@ -15,7 +15,8 @@ import {
 } from '../../lib/format';
 import { optimizeResponseSchema, planSchema, type Algorithm, type OptimizeResponse, type RunDetail } from '../../types/api';
 import { useDayOrders } from '../orders/api';
-import { usePlanForDate, usePlanRuns, useRunDetail, type RunSummary } from '../planning/api';
+import { depotOf, useDepots, type Depot } from '../depots/api';
+import { planKey, useGoalPolicy, usePlanForDate, usePlanRuns, useRunDetail, type GoalPolicy, type RunSummary } from '../planning/api';
 
 /** Tabloda ve haritada gösterilen adlar; "rastgele" başlangıç rotası siparişlerin geliş sırasıdır. */
 export const strategyLabel: Record<string, string> = {
@@ -31,16 +32,18 @@ const TABLE_ORDER: Algorithm[] = ['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE'];
 
 /** RouteWise'ın küçülttüğü ölçü; diğer yöntemler bundan etkilenmez. */
 export type Goal = 'COST' | 'TIME' | 'BALANCED';
-type Criterion = 'cost' | 'time';
-const CRITERIA: { value: Criterion; label: string; hint: string }[] = [
-  { value: 'cost', label: 'Maliyet', hint: 'yakıt + sürücü + araç gideri' },
-  { value: 'time', label: 'Süre', hint: 'toplam rota süresi' },
-];
 
-/** İkisi birden seçiliyse dengeli: biraz uzun süre, daha büyük maliyet kazancıyla dengelenir (ya da tersi). */
-export function goalOf(picked: Record<Criterion, boolean>): Goal {
-  if (picked.cost && picked.time) return 'BALANCED';
-  return picked.time ? 'TIME' : 'COST';
+export const strategyText: Record<Goal, { title: string; why: string }> = {
+  COST: { title: 'En tasarruflu', why: 'Az kargo var: öncelik en düşük maliyet.' },
+  BALANCED: { title: 'Fiyat / performans', why: 'Orta yoğunluk: maliyet ve süre birlikte dengelenir.' },
+  TIME: { title: 'En hızlı', why: 'Çok kargo var: öncelik hepsini gününde dağıtmak, toplam süre en kısa.' },
+};
+
+/** Sunucudaki kuralın aynısı — yalnızca hesaplamadan önce göstermek için; asıl karar sunucuda. */
+export function expectedGoal(count: number, policy: GoalPolicy): Goal {
+  if (count > policy.fastAbove) return 'TIME';
+  if (count < policy.economyBelow) return 'COST';
+  return 'BALANCED';
 }
 
 /** Her yöntemin en yeni koşusu; yalnızca son adım "Optimize et" ise (uygulanan koşu RouteWise). */
@@ -53,19 +56,26 @@ function comparedRuns(runs: RunSummary[]): RunSummary[] | null {
 }
 
 /**
- * Gün seç → "Rota oluştur" siparişleri geliş sırasıyla (optimizasyonsuz) dağıtır →
+ * Gün ve depo seç → "Rota oluştur" siparişleri geliş sırasıyla (optimizasyonsuz) dağıtır →
  * "Optimize et" diğer yöntemleri ve RouteWise'ı aynı siparişlerde koşturur; harita
  * RouteWise'ı gösterir, alttaki tablolar ne kadar maliyet ve süre kazandırdığını.
  * Sonuçlar planın kayıtlı koşularından okunur: sayfa yenilenince de görünür.
+ * Her depo kendisine yönlendirilmiş siparişleri kendi araçlarıyla dağıtır; planı da ayrıdır.
  */
 export function RoutePage() {
   const [params, setParams] = useSearchParams();
   const date = params.get('gun') ?? todayInDepot();
-  const [picked, setPicked] = useState<Record<Criterion, boolean>>({ cost: true, time: true });
-  const goal = goalOf(picked);
+  const policy = useGoalPolicy();
+  const depots = useDepots();
+  const depotList = useMemo(() => depots.data ?? [], [depots.data]);
+  const asked = Number(params.get('depo'));
+  const depot = depotList.find((d) => d.id === asked) ?? depotList[0];
+  const depotId = depot?.id;
 
-  const plan = usePlanForDate(date);
-  const orders = useDayOrders(date);
+  const plan = usePlanForDate(date, depotId, depotId !== undefined);
+  const dayOrders = useDayOrders(date);
+  const ordersOf = (d: Depot) => (dayOrders.data ?? []).filter((s) => depotOf(s.depotId, depotList)?.id === d.id);
+  const orders = { isPending: dayOrders.isPending || depots.isPending, data: depot ? ordersOf(depot) : undefined };
   const runs = usePlanRuns(plan.data?.id);
   const locked = plan.data != null && plan.data.status !== 'TASLAK';
 
@@ -75,14 +85,15 @@ export function RoutePage() {
       // Plan yoksa açılır; aynı gün için tekrar açmak mevcut planı döndürür.
       let p = plan.data;
       if (!p) {
-        p = await api('/plans', { method: 'POST', body: { date }, schema: planSchema });
-        qc.setQueryData(['plan', date], p);
+        p = await api('/plans', { method: 'POST', body: { date, depotId }, schema: planSchema });
+        qc.setQueryData(planKey(date, depotId), p);
       }
       let last: OptimizeResponse | undefined;
       for (const algorithm of algorithms) {
         last = await api(`/plans/${p.id}/optimize`, {
           method: 'POST',
-          body: algorithm === 'ROUTEWISE' ? { algorithm, goal } : { algorithm },
+          // Hedefi sunucu günün kargo sayısına göre seçer.
+          body: algorithm === 'ROUTEWISE' ? { algorithm, goal: 'AUTO' } : { algorithm },
           schema: optimizeResponseSchema,
         });
       }
@@ -101,8 +112,10 @@ export function RoutePage() {
   const built = all.length > 0;
   const excluded = run.data?.excluded ?? [];
 
-  function changeDay(d: string) {
-    setParams(d ? { gun: d } : {});
+  function choose(next: { gun?: string; depo?: number }) {
+    const gun = next.gun ?? date;
+    const depo = next.depo ?? depotId;
+    setParams({ ...(gun ? { gun } : {}), ...(depo !== undefined ? { depo: String(depo) } : {}) });
     run.reset();
   }
 
@@ -111,18 +124,30 @@ export function RoutePage() {
       <div className="page-head">
         <div>
           <h1>Rota</h1>
-          <p className="muted">Gün seç, rotayı oluştur, sonra optimize et.</p>
+          <p className="muted">Gün ve depo seç, rotayı oluştur, sonra optimize et.</p>
         </div>
         <label>
           Gün
-          <input type="date" value={date} onChange={(e) => changeDay(e.target.value)} />
+          <input type="date" value={date} onChange={(e) => choose({ gun: e.target.value })} />
         </label>
       </div>
+
+      {depotList.length > 1 && (
+        <div className="depot-tabs" role="group" aria-label="Depo">
+          {depotList.map((d) => (
+            <button key={d.id} type="button" aria-pressed={d.id === depotId} className={d.id === depotId ? 'primary' : ''}
+              onClick={() => choose({ depo: d.id })}>
+              {d.name} <span className="count">{ordersOf(d).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="grid-2">
         <section className="card stack" aria-label="Adımlar">
           <p>
-            <b>{formatDate(date)}</b> · {orders.isPending ? 'siparişler yükleniyor…' : `${orderCount} sipariş`}
+            <b>{formatDate(date)}</b>{depot && <> · {depot.name}</>} · {orders.isPending ? 'siparişler yükleniyor…' : `${orderCount} sipariş`}
+            {depot && <span className="muted"> · {depot.vehicles.length} araç</span>}
           </p>
           {locked && (
             <div className="alert info">Bu günün rotası kuryelere gönderildi; yeniden hesaplanamaz. Haritada gönderilen rota görünüyor.</div>
@@ -133,31 +158,17 @@ export function RoutePage() {
                 onClick={() => run.mutate(['NAIVE'])}>
                 1. Rota oluştur
               </button>
-              <fieldset className="goal" disabled={run.isPending}>
-                <legend>RouteWise neyi en aza indirsin?</legend>
-                {CRITERIA.map((c) => {
-                  const onlyOne = picked[c.value] && !picked[c.value === 'cost' ? 'time' : 'cost'];
-                  return (
-                    <label key={c.value} className="goal-option">
-                      {/* En az biri seçili kalır: tek seçiliyken onu kaldırmak kapalı. */}
-                      <input type="checkbox" checked={picked[c.value]} disabled={onlyOne}
-                        onChange={(e) => setPicked({ ...picked, [c.value]: e.target.checked })} />
-                      <span><b>{c.label}</b> <span className="muted">— {c.hint}</span></span>
-                    </label>
-                  );
-                })}
-                <span className="muted">
-                  {goal === 'BALANCED'
-                    ? 'İkisi birlikte: süre biraz uzayabilir, maliyet onu fazlasıyla karşılıyorsa (ya da tersi) o çözüm seçilir.'
-                    : goal === 'COST' ? 'Yalnızca en düşük maliyet.' : 'Yalnızca en kısa süre.'}
-                </span>
-              </fieldset>
+              {policy.data && orderCount > 0 && (
+                <Strategy goal={run.data?.goal ?? expectedGoal(orderCount, policy.data)} policy={policy.data} />
+              )}
               <button type="button" className={built ? 'primary' : ''} disabled={run.isPending || !built}
                 onClick={() => run.mutate(COMPARED)}>
                 2. Optimize et
               </button>
               {run.isPending && <span className="muted" role="status">Hesaplanıyor…</span>}
-              {orderCount === 0 && !orders.isPending && <p className="muted">Bu gün için sipariş yok. Önce Siparişler sayfasından sipariş gir.</p>}
+              {orderCount === 0 && !orders.isPending && (
+                <p className="muted">Bu gün bu depoya yönlendirilmiş sipariş yok. Siparişler, girilirken en uygun depoya otomatik yönlendirilir.</p>
+              )}
             </div>
           )}
           {run.error instanceof ApiError && <div role="alert" className="alert danger">{run.error.message}</div>}
@@ -177,12 +188,27 @@ export function RoutePage() {
         </section>
 
         <section className="card stack" aria-label="Harita">
-          <MapView markers={markers} lines={lines} height={520} />
+          <MapView markers={markers.length > 0 ? markers : depotPins(depotList, depotId)} lines={lines} height={520} />
         </section>
       </div>
 
       {compared && <Comparison rows={compared} />}
     </>
+  );
+}
+
+/** Günün stratejisi ve kural: kargo sayısı eşiklere göre hedefi belirler. */
+function Strategy({ goal, policy }: { goal: Goal; policy: GoalPolicy }) {
+  const t = strategyText[goal];
+  return (
+    <div className="strategy" aria-label="Günün stratejisi">
+      <div><span className="muted">Günün stratejisi:</span> <b>{t.title}</b></div>
+      <div className="muted">{t.why}</div>
+      <div className="muted rule">
+        Kargo sayısı &lt; {policy.economyBelow}: en tasarruflu · {policy.economyBelow}–{policy.fastAbove}: fiyat/performans ·
+        &gt; {policy.fastAbove}: en hızlı
+      </div>
+    </div>
   );
 }
 
@@ -287,8 +313,9 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
         </table>
       </div>
       <p className="muted">
-        Süre: araçların yolda ve teslimatta geçirdiği toplam süre. RouteWise seçilen hedefte tüm yöntemleri geçer; ikisi
-        birden seçiliyse maliyet ve süre, rakiplerin en iyisine göre yüzde olarak eşit ağırlıkla tartılır. Diğer ölçüde de çoğunlukla öndedir, ama güçlü bir yöntem o ölçüde daha iyi olabilir; tablo bunu
+        Süre: araçların yolda ve teslimatta geçirdiği toplam süre. RouteWise günün stratejisinde tüm yöntemleri geçer: az
+        kargoda maliyette, çok kargoda sürede; aradaki günlerde maliyet ve süre, rakiplerin en iyisine göre yüzde olarak
+        eşit ağırlıkla tartılır. Diğer ölçüde de çoğunlukla öndedir, ama güçlü bir yöntem o ölçüde daha iyi olabilir; tablo bunu
         olduğu gibi gösterir. Negatif değer RouteWise'ın o ölçüde geride kaldığını gösterir.
       </p>
     </section>
@@ -310,6 +337,14 @@ function StopOrder({ detail }: { detail: RunDetail }) {
       ))}
     </div>
   );
+}
+
+/** Rota yokken depolar: seçili depo vurgulu. */
+function depotPins(depots: Depot[], selected: number | undefined): MapMarker[] {
+  return depots.map((d) => ({
+    id: `depot-${d.id}`, lat: d.lat, lon: d.lon, label: d.name.charAt(0),
+    tone: d.id === selected ? 'depot' : 'pending', title: d.name,
+  }));
 }
 
 function drawing(d: RunDetail | undefined): { markers: MapMarker[]; lines: MapLine[] } {

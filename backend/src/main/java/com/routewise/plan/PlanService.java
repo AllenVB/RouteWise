@@ -28,9 +28,10 @@ public class PlanService {
         return plans.findById(id).orElseThrow(() -> ApiException.notFound("Plan"));
     }
 
+    /** {@code depotId} null = the central depot. */
     @Transactional
-    public DeliveryPlan forDate(LocalDate date) {
-        Long depotId = depots.primary().getId();
+    public DeliveryPlan forDate(LocalDate date, Long depotId) {
+        depotId = depots.byIdOrPrimary(depotId).getId();
         return plans.findByDepotIdAndPlanDate(depotId, date)
                 .orElseThrow(() -> ApiException.notFound("Bu günün planı"));
     }
@@ -44,8 +45,8 @@ public class PlanService {
      * @return the plan and whether this call created it
      */
     @Transactional
-    public Opened open(LocalDate date, Long userId) {
-        Long depotId = depots.primary().getId();
+    public Opened open(LocalDate date, Long depotId, Long userId) {
+        depotId = depots.byIdOrPrimary(depotId).getId();
         var existing = plans.findByDepotIdAndPlanDate(depotId, date);
         if (existing.isPresent()) {
             return new Opened(existing.get(), false);

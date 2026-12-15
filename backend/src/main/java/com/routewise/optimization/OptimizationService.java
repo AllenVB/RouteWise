@@ -86,12 +86,16 @@ public class OptimizationService {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    private final GoalPolicyProperties goalPolicy;
+
     public OptimizationService(DeliveryPlanRepository plans, DepotService depots,
                                VehicleRepository vehicles, ShipmentRepository shipments,
                                AddressRepository addresses, CostParametersRepository costs,
                                DistanceMatrixProvider matrices, OptimizerClient optimizer,
                                OptimizationRunRepository runs, PlannedRouteRepository routes,
-                               RouteStopRepository stops, TransactionTemplate tx, Clock clock) {
+                               RouteStopRepository stops, TransactionTemplate tx, Clock clock,
+                               GoalPolicyProperties goalPolicy) {
+        this.goalPolicy = goalPolicy;
         this.plans = plans;
         this.depots = depots;
         this.vehicles = vehicles;
@@ -126,7 +130,7 @@ public class OptimizationService {
 
         DeliveryPlan plan = plans.findById(planId).orElseThrow(() -> ApiException.notFound("Plan"));
         requireOptimizable(plan);
-        Depot depot = depots.primary();
+        Depot depot = depots.byId(plan.getDepotId());
         List<Vehicle> fleet = fleet(depot, r.vehicleId());
         CostParameters price = costs.findFirstByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan.getPlanDate())
                 .orElseThrow(() -> new ApiException(ErrorCode.INTERNAL_ERROR,
@@ -144,6 +148,9 @@ public class OptimizationService {
                             + c.routable().size() + " var.");
         }
         List<WarmRouteIn> warm = r.warmStartFromRunId() == null ? null : warmStart(planId, r.warmStartFromRunId());
+        // Yalnızca RouteWise bir hedefe göre arar; diğer yöntemlerin yanıtında hedef yoktur.
+        Goal used = !algorithm.isSeeded() ? null
+                : goal == Goal.AUTO ? goalPolicy.resolve(c.routable().size()) : goal;
 
         List<Long> nodes = new ArrayList<>();
         nodes.add(depot.getSnappedNodeId());
@@ -166,13 +173,13 @@ public class OptimizationService {
                 warm,
                 depot.getMaxRouteDurationMin() * 60.0,
                 null,
-                goal.name()));
+                (used == null ? Goal.COST : used).name()));
 
         // Rotalar depo açılışında, depo saat diliminde (İstanbul) yola çıkar.
         Instant departure = ZonedDateTime.of(plan.getPlanDate(), depot.getOpeningTime(), clock.getZone()).toInstant();
-        OptimizeResponse response = tx.execute(status -> persist(planId, algorithm, result, c, departure));
+        OptimizeResponse response = tx.execute(status -> persist(planId, algorithm, result, c, used, departure));
         log.info("plan {} optimize: {} ({}) {} TL / {} m, naive {} TL, {} arac, {} kargo disarida, tohum {}",
-                planId, algorithm, goal, response.totalCostTry(), response.totalDistanceM(),
+                planId, algorithm, used, response.totalCostTry(), response.totalDistanceM(),
                 response.baseline() == null ? "-" : response.baseline().totalCostTry(), response.vehicleCount(),
                 response.excluded().size(), response.randomSeed());
         return response;
@@ -226,7 +233,9 @@ public class OptimizationService {
      * verification flow exists to prevent.
      */
     public Candidates candidates(DeliveryPlan plan) {
-        List<Shipment> all = shipments.findPlannableOn(plan.getPlanDate());
+        // Her depo yalnızca kendisine yönlendirilmiş kargoları kendi araçlarıyla dağıtır.
+        List<Shipment> all = shipments.findPlannableOnAt(plan.getPlanDate(), plan.getDepotId(),
+                plan.getDepotId().equals(depots.primaryId()));
         Map<Long, Address> byId = addresses.findAllById(
                         all.stream().map(Shipment::getAddressId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Address::getId, Function.identity()));
@@ -255,7 +264,7 @@ public class OptimizationService {
 
     public record Candidates(List<Shipment> routable, List<ExcludedShipment> excluded, Map<Long, Long> nodeOf) {}
 
-    private OptimizeResponse persist(Long planId, Algorithm algorithm, OptimizeResult r, Candidates c,
+    private OptimizeResponse persist(Long planId, Algorithm algorithm, OptimizeResult r, Candidates c, Goal goal,
                                      Instant departure) {
         // Kilit altında yeniden kontrol: optimizasyon sürerken plan sevk edilmiş olabilir.
         DeliveryPlan plan = plans.lockById(planId).orElseThrow(() -> ApiException.notFound("Plan"));
@@ -303,7 +312,8 @@ public class OptimizationService {
                 baseline == null ? null : savingsPct(baseline.getTotalDistanceM(), applied.getTotalDistanceM()),
                 appliedRoutes.stream().map(rt -> new RouteSummary(rt.getId(), rt.getVehicleId(),
                         rt.getCourierId(), stopCounts.getOrDefault(rt.getVehicleId(), 0))).toList(),
-                excluded);
+                excluded,
+                goal);
     }
 
     private static OptimizationRun toRun(Long planId, Algorithm algorithm, boolean applied,

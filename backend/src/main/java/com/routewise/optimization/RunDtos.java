@@ -18,7 +18,8 @@ public final class RunDtos {
      *                           returned either way
      * @param warmStartFromRunId ROUTEWISE only; continue from that run of the same plan
      *                           so only routes that receive new stops change
-     * @param goal               ROUTEWISE only; what to minimise, default COST
+     * @param goal               ROUTEWISE only; what to minimise, default COST; AUTO picks
+     *                           it from the day's shipment count
      */
     public record OptimizeRequest(Algorithm algorithm, Long vehicleId, Long randomSeed,
                                   Long warmStartFromRunId, Goal goal) {
@@ -54,7 +55,11 @@ public final class RunDtos {
             BigDecimal savingsPct,
             BigDecimal distanceSavingsPct,
             List<RouteSummary> routes,
-            List<ExcludedShipment> excluded) {}
+            List<ExcludedShipment> excluded,
+            Goal goal) {}
+
+    /** The thresholds behind {@link Goal#AUTO}, for showing the rule to the user. */
+    public record GoalPolicy(int economyBelow, int fastAbove) {}
 
     public record BaselineSummary(
             Long runId,

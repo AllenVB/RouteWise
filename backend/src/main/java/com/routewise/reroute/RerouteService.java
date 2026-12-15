@@ -313,7 +313,7 @@ public class RerouteService {
         if (plan.getStatus() != PlanStatus.SEVK_EDILDI || !run.isApplied()) {
             return null;
         }
-        Depot depot = depots.primary();
+        Depot depot = depots.byIdOrPrimary(plan.getDepotId());
         List<RouteStop> all = stops.findByRouteIdOrderBySequenceNoAsc(routeId);
         List<RouteStop> open = all.stream().filter(RouteStop::isOpen).toList();
         Map<Long, Shipment> byId = shipments.findAllById(open.stream().map(RouteStop::getShipmentId).toList())
