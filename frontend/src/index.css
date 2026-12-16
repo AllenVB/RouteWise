@@ -118,3 +118,4 @@ fieldset.goal legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
 .occupancy > span { display: block; height: 100%; background: var(--primary, #1f5fbf); }
 .occupancy.high > span { background: var(--danger, #c0392b); }
 .depot-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.steps, .facts { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
