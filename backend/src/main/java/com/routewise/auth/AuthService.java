@@ -87,7 +87,8 @@ public class AuthService {
         }
     }
 
-    private TokenResponse issue(User user) {
+    /** Package-private: the demo login issues the same tokens without a password. */
+    TokenResponse issue(User user) {
         String access = jwt.issueAccessToken(user);
         JwtService.IssuedRefreshToken refresh = jwt.issueRefreshToken(user);
 

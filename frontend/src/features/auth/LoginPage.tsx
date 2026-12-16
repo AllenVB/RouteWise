@@ -1,14 +1,21 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
-import { Navigate, useNavigate } from 'react-router';
+import { useEffect } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { api, ApiError } from '../../lib/apiClient';
 import { authStore, useSession } from '../../lib/authStore';
 import { tokenResponseSchema } from '../../types/api';
 import { homeOf } from './homeOf';
 
-/** F1 / K1 / A1 — tek giriş ekranı; rol sunucudan gelir, kullanıcı seçmez. */
+/**
+ * F1 / K1 / A1 — tek giriş ekranı; rol sunucudan gelir, kullanıcı seçmez.
+ *
+ * Yerel demoda sunucu şifresiz girişe izin verir (`POST /auth/demo`): sayfa önce onu dener
+ * ve doğrudan firma hesabıyla açılır. Sunucu izin vermezse ya da kullanıcı çıkış yaptıysa
+ * (`?hesap`) form görünür — kurye ve alıcı hesapları da buradan girer.
+ */
 
 export const loginSchema = z.object({
   email: z.string().trim().min(1, 'E-posta gerekli.').email('Geçerli bir e-posta gir.'),
@@ -19,6 +26,18 @@ type LoginForm = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const session = useSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const manual = params.has('hesap');
+  const demo = useQuery({
+    queryKey: ['auth', 'demo'],
+    queryFn: () => api('/auth/demo', { method: 'POST', schema: tokenResponseSchema }),
+    enabled: !session && !manual,
+    retry: false,
+    gcTime: 0,
+  });
+  useEffect(() => {
+    if (demo.data) authStore.signIn(demo.data);
+  }, [demo.data]);
   const form = useForm<LoginForm>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
 
   const login = useMutation({
@@ -30,6 +49,9 @@ export function LoginPage() {
   });
 
   if (session) return <Navigate to={homeOf(session.role)} replace />;
+  if (!manual && !demo.isError) {
+    return <main className="login"><p className="muted" role="status">RouteWise açılıyor…</p></main>;
+  }
 
   const { errors } = form.formState;
   return (

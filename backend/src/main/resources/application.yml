@@ -61,6 +61,13 @@ routewise:
     # "yarına ertele" önerilir (0.15 = %15).
     suggest-postpone-above: 0.15
 
+  auth:
+    demo-login:
+      # Şifresiz demo girişi: uygulama doğrudan firma hesabıyla açılır. API'ye erişen herkes
+      # firma oturumu alır; YALNIZCA yerel kurulumda açılır (compose: DEMO_LOGIN=true).
+      enabled: ${DEMO_LOGIN:false}
+      email: firma@routewise.local
+
   jwt:
     # En az 32 bayt. Ortam değişkeniyle verilir; varsayılan YALNIZCA yerel
     # geliştirme içindir ve gerçek kurulumda mutlaka değiştirilmelidir.

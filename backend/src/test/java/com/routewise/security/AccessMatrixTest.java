@@ -79,6 +79,7 @@ class AccessMatrixTest extends ApiTest {
     static final List<Endpoint> MATRIX = List.of(
             ep("POST", "/auth/login", Access.PUBLIC),
             ep("POST", "/auth/refresh", Access.PUBLIC),
+            ep("POST", "/auth/demo", Access.PUBLIC),
             ep("POST", "/auth/logout", Access.ANY_SIGNED_IN),
             ep("GET", "/auth/me", Access.ANY_SIGNED_IN),
             ep("GET", "/system/status", Access.ANY_SIGNED_IN),
