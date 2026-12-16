@@ -44,4 +44,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/041-multi-depot.sql
   - include:
+      file: db/changelog/changes/042-depot-transfers.sql
+  - include:
       file: db/changelog/changes/901-seed-depots.sql

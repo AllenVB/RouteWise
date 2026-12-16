@@ -22,6 +22,7 @@ const comparison = () =>
 const orders = () => import('./features/orders/OrdersPage').then((m) => ({ Component: m.OrdersPage }));
 const route = () => import('./features/route/RoutePage').then((m) => ({ Component: m.RoutePage }));
 const algorithmPage = () => import('./features/algorithm/AlgorithmPage').then((m) => ({ Component: m.AlgorithmPage }));
+const transferPage = () => import('./features/transfer/DepotTransferPage').then((m) => ({ Component: m.DepotTransferPage }));
 const depotsPage = () => import('./features/depots/DepotsPage').then((m) => ({ Component: m.DepotsPage }));
 const courierRoute = () => import('./features/courier/CourierRoutePage').then((m) => ({ Component: m.CourierRoutePage }));
 const myAddresses = () => import('./features/recipient/MyAddressesPage').then((m) => ({ Component: m.MyAddressesPage }));
@@ -36,6 +37,7 @@ const companyNav: NavItem[] = [
   { to: '/firma/siparisler', label: 'Siparişler' },
   { to: '/firma/rota', label: 'Rota' },
   { to: '/firma/depolar', label: 'Depolar' },
+  { to: '/firma/depo-transfer', label: 'Depo transfer' },
   { to: '/firma/algoritma', label: 'Algoritma' },
 ];
 const courierNav: NavItem[] = [{ to: '/kurye', label: 'Bugünkü rotam' }];
@@ -50,6 +52,7 @@ export const router = createBrowserRouter([
       { path: 'siparisler', lazy: orders, hydrateFallbackElement: loading },
       { path: 'rota', lazy: route, hydrateFallbackElement: loading },
       { path: 'depolar', lazy: depotsPage, hydrateFallbackElement: loading },
+      { path: 'depo-transfer', lazy: transferPage, hydrateFallbackElement: loading },
       { path: 'algoritma', lazy: algorithmPage, hydrateFallbackElement: loading },
       { path: 'kargolar', element: <ShipmentListPage /> },
       { path: 'kargolar/yeni', element: <NewShipmentPage /> },

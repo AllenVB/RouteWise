@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -152,12 +153,26 @@ public class OptimizationService {
         Goal used = !algorithm.isSeeded() ? null
                 : goal == Goal.AUTO ? goalPolicy.resolve(c.routable().size()) : goal;
 
+        OptimizeResult result = optimizer.optimize(
+                request(algorithm, depot, fleet, price, c, r.randomSeed(), warm, used == null ? Goal.COST : used));
+
+        // Rotalar depo açılışında, depo saat diliminde (İstanbul) yola çıkar.
+        Instant departure = ZonedDateTime.of(plan.getPlanDate(), depot.getOpeningTime(), clock.getZone()).toInstant();
+        OptimizeResponse response = tx.execute(status -> persist(planId, algorithm, result, c, used, departure));
+        log.info("plan {} optimize: {} ({}) {} TL / {} m, naive {} TL, {} arac, {} kargo disarida, tohum {}",
+                planId, algorithm, used, response.totalCostTry(), response.totalDistanceM(),
+                response.baseline() == null ? "-" : response.baseline().totalCostTry(), response.vehicleCount(),
+                response.excluded().size(), response.randomSeed());
+        return response;
+    }
+
+    private OptimizeRequest request(Algorithm algorithm, Depot depot, List<Vehicle> fleet, CostParameters price,
+                                    Candidates c, Long seed, List<WarmRouteIn> warm, Goal goal) {
         List<Long> nodes = new ArrayList<>();
         nodes.add(depot.getSnappedNodeId());
         c.routable().forEach(s -> nodes.add(c.nodeOf().get(s.getId())));
         DistanceMatrix matrix = matrices.forNodes(nodes);
-
-        OptimizeResult result = optimizer.optimize(new OptimizeRequest(
+        return new OptimizeRequest(
                 algorithm.name(),
                 depot.getSnappedNodeId(),
                 c.routable().stream().map(s -> new StopIn(
@@ -169,20 +184,50 @@ public class OptimizationService {
                 new CostParamsIn(price.getFuelPricePerL().doubleValue(),
                         price.getDriverCostPerHour().doubleValue(),
                         price.getPriorityPenalty().doubleValue()),
-                r.randomSeed(),
+                seed,
                 warm,
                 depot.getMaxRouteDurationMin() * 60.0,
                 null,
-                (used == null ? Goal.COST : used).name()));
+                goal.name());
+    }
 
-        // Rotalar depo açılışında, depo saat diliminde (İstanbul) yola çıkar.
-        Instant departure = ZonedDateTime.of(plan.getPlanDate(), depot.getOpeningTime(), clock.getZone()).toInstant();
-        OptimizeResponse response = tx.execute(status -> persist(planId, algorithm, result, c, used, departure));
-        log.info("plan {} optimize: {} ({}) {} TL / {} m, naive {} TL, {} arac, {} kargo disarida, tohum {}",
-                planId, algorithm, used, response.totalCostTry(), response.totalDistanceM(),
-                response.baseline() == null ? "-" : response.baseline().totalCostTry(), response.vehicleCount(),
-                response.excluded().size(), response.randomSeed());
-        return response;
+    /**
+     * What delivering {@code shipments} from {@code depot} with its own active fleet would cost,
+     * by RouteWise on the cost goal. Nothing is stored; used to compare depot set-ups.
+     *
+     * @param durationS  all vehicles' time added up (what drivers are paid for)
+     * @param makespanS  the longest route: when the last vehicle is back, i.e. when the day's delivery is done
+     * @param unassigned shipments the fleet could not take (capacity / workday) or with no usable address
+     */
+    public record Estimate(double costTry, double durationS, double makespanS, double distanceM, int vehicleCount,
+                           int routed, int unassigned) {
+
+        public boolean complete() {
+            return unassigned == 0;
+        }
+    }
+
+    /** @param goal what RouteWise minimises for this estimate (AUTO is not resolved here) */
+    public Estimate estimate(Depot depot, List<Shipment> shipments, LocalDate day, Goal goal) {
+        Candidates c = candidatesOf(shipments);
+        if (c.routable().isEmpty()) {
+            return new Estimate(0, 0, 0, 0, 0, 0, c.excluded().size());
+        }
+        List<Vehicle> active = vehicles.findByDepotIdAndActiveTrueOrderByIdAsc(depot.getId());
+        if (active.isEmpty()) {
+            return new Estimate(0, 0, 0, 0, 0, 0, shipments.size());
+        }
+        CostParameters price = costs.findFirstByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(day)
+                .orElseThrow(() -> new ApiException(ErrorCode.INTERNAL_ERROR,
+                        "Tarih için tanımlı maliyet parametresi yok."));
+        // Sabit tohum: aynı girdi aynı tahmini verir, senaryolar adil karşılaştırılır.
+        OptimizeResult r = optimizer.optimize(
+                request(Algorithm.ROUTEWISE, depot, active, price, c, 1L, null, goal));
+        SolutionOut s = r.result();
+        double makespan = s.routes().stream().mapToDouble(RouteOut::totalDurationS).max().orElse(0);
+        return new Estimate(s.totalCostTry() == null ? 0 : s.totalCostTry(), s.totalDurationS(), makespan,
+                s.totalDistanceM(), s.vehicleCount(), c.routable().size() - r.unassigned().size(),
+                c.excluded().size() + r.unassigned().size());
     }
 
     private static void requireOptimizable(DeliveryPlan plan) {
@@ -236,6 +281,11 @@ public class OptimizationService {
         // Her depo yalnızca kendisine yönlendirilmiş kargoları kendi araçlarıyla dağıtır.
         List<Shipment> all = shipments.findPlannableOnAt(plan.getPlanDate(), plan.getDepotId(),
                 plan.getDepotId().equals(depots.primaryId()));
+        return candidatesOf(all);
+    }
+
+    /** Splits shipments into routable (verified address on the road graph) and excluded, with reasons. */
+    public Candidates candidatesOf(List<Shipment> all) {
         Map<Long, Address> byId = addresses.findAllById(
                         all.stream().map(Shipment::getAddressId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Address::getId, Function.identity()));
