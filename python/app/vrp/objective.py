@@ -155,12 +155,13 @@ def arrival_offsets(problem: Problem, stops: Sequence[int]) -> list[float]:
 COST = "COST"
 TIME = "TIME"
 BALANCED = "BALANCED"
-TIE_BREAK = 1e-3
-# Süre hedefinde toplam araç süresinin ağırlığı. Asıl amaç son aracın dönüşüdür
-# (gün ne zaman biter); toplam süre yalnızca eşit bitişte sürücü saatini azaltır ve
-# bitişi oynatmayan rotalarda aramaya yön verir. 0.1: bitişi 1 dk öne çekmek için
-# en fazla 10 dk fazladan sürücü süresi kabul edilir.
+# Süre hedefi = son aracın dönüşü + SPREAD × toplam araç süresi + SECONDS_PER_TL × para.
+# Asıl amaç gün ne zaman biter; diğer iki terim gereksiz harcamayı frenler:
+# - SPREAD 0.1: bitişi 1 dk öne çekmek için en fazla 10 dk fazladan sürücü süresi;
+# - SECONDS_PER_TL 1.2: her TL, bitişi 1.2 sn öne çekmeli. Günlük gideri ₺250 olan bir
+#   araç ancak günü ~5 dk erken bitiriyorsa çıkar ("araç kendini ödesin").
 SPREAD = 0.1
+SECONDS_PER_TL = 1.2
 
 
 def makespan_goal(problem: Problem) -> bool:
@@ -210,12 +211,11 @@ def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) ->
         return money / cost_ref + clock / time_ref
     if problem.goal == TIME:
         clock += t[prev][DEPOT]
-        # Süre hedefinin rota payı: rota süresi; eşit sürede ucuz çözüm seçilsin diye
-        # maliyet çok küçük bir ağırlıkla eklenir (saniyenin binde biri / TL). Asıl
-        # amaç (son dönen araç) rotalar üstünden `combine` ile kurulur.
+        # Süre hedefinin rota payı: rota süresi + paranın süre karşılığı (SPREAD ile
+        # çarpılınca SECONDS_PER_TL olur). Asıl amaç (son dönen araç) `combine` ile kurulur.
         money = 0.0 if c is None else (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
                                        + clock * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day)
-        return clock + TIE_BREAK * money
+        return clock + SECONDS_PER_TL / SPREAD * money
     if c is None:
         return dist
     clock += t[prev][DEPOT]

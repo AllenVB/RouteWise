@@ -2,6 +2,7 @@ package com.routewise.optimization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -158,6 +159,24 @@ class PlanningRepositoriesTest extends PostgisRepositoryTest {
         assertThat(shipments.appearsInAnyRun(inRun.getId())).isTrue();
         assertThat(shipments.appearsInAnyRun(free.getId())).isFalse();
         assertThat(runs.findByPlanIdAndAppliedTrue(plan.getId())).isPresent();
+    }
+
+    @Test
+    @DisplayName("Koşunun bitişi: en uzun rota süresi (son dönen araç), koşu başına")
+    void makespanIsTheLongestRoutePerRun() {
+        DeliveryPlan plan = plans.saveAndFlush(new DeliveryPlan(depotId, DAY, null));
+        OptimizationRun a = runs.saveAndFlush(run(plan, false));
+        OptimizationRun b = runs.saveAndFlush(run(plan, false));
+        jdbc.update("INSERT INTO vehicles (depot_id, plate, capacity_kg, fuel_l_per_100km) VALUES (?, '10 M 1', 100, 9)", depotId);
+        Long vehicleId = jdbc.queryForObject("SELECT id FROM vehicles WHERE plate = '10 M 1'", Long.class);
+        String insertRoute = "INSERT INTO routes (run_id, vehicle_id, total_duration_s) VALUES (?, ?, ?)";
+        jdbc.update(insertRoute, a.getId(), vehicleId, 1200);
+        jdbc.update(insertRoute, a.getId(), vehicleId, 3000);
+        jdbc.update(insertRoute, b.getId(), vehicleId, 900);
+
+        assertThat(routeRepo.makespanOf(List.of(a.getId(), b.getId())))
+                .extracting(PlannedRouteRepository.RunMakespan::getRunId, PlannedRouteRepository.RunMakespan::getMakespanS)
+                .containsExactlyInAnyOrder(tuple(a.getId(), 3000), tuple(b.getId(), 900));
     }
 
     @Test

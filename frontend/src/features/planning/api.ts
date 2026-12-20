@@ -12,6 +12,8 @@ const runSummarySchema = z.object({
   totalDurationS: z.number(),
   totalCostTry: z.number().nullable(),
   vehicleCount: z.number(),
+  /** Gün ne zaman biter: en uzun rota (son dönen araç), saniye. */
+  makespanS: z.number().nullable().optional(),
 });
 export type RunSummary = z.infer<typeof runSummarySchema>;
 

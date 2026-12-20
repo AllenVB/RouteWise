@@ -1,6 +1,7 @@
 package com.routewise.optimization;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,18 @@ import org.springframework.data.repository.query.Param;
 public interface PlannedRouteRepository extends JpaRepository<PlannedRoute, Long> {
 
     List<PlannedRoute> findByRunIdOrderByIdAsc(Long runId);
+
+    /** Longest route of a run: when its last vehicle is back. */
+    interface RunMakespan {
+        Long getRunId();
+        Integer getMakespanS();
+    }
+
+    @Query("""
+            SELECT r.runId AS runId, MAX(r.totalDurationS) AS makespanS FROM PlannedRoute r
+            WHERE r.runId IN :runIds GROUP BY r.runId
+            """)
+    List<RunMakespan> makespanOf(@Param("runIds") Collection<Long> runIds);
 
     /**
      * The courier's route on a day: on the applied run of a dispatched plan.

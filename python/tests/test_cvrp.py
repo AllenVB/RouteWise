@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -208,6 +209,26 @@ def test_time_goal_finishes_the_day_earlier_by_spreading_work(seed):
     assert feasible(p, fast.routes)
     assert sum(1 for r in fast.routes if r) > sum(1 for r in cheap.routes if r)
     assert makespan(p, fast.routes) < makespan(p, cheap.routes)
+
+
+def test_time_goal_adds_a_vehicle_only_when_it_pays_for_itself():
+    """
+    Kısa iş: ikinci aracın günlük gideri (₺250 ≈ 5 dk) bitişteki kazancından büyük, tek araç.
+    Aynı iş, araç gideri sıfırken: bölmek bedava, iki araç.
+    """
+    def tiny(fixed: float) -> Problem:
+        p = euclid(31, 4, [10_000.0, 10_000.0], priorities=False)
+        vehicles = tuple(replace(v, fixed_cost_per_day=fixed) for v in p.vehicles)
+        # Duraklar depoya çok yakın: bölmek bitişi yalnızca ~2 dk öne çeker.
+        return replace(p, vehicles=vehicles, distance=p.distance / 50, duration=p.duration / 50,
+                       stops=tuple(replace(s, service_time_s=30.0) for s in p.stops)).with_goal("TIME")
+
+    used = lambda rs: sum(1 for r in rs.routes if r)   # noqa: E731
+    paid = routewise(tiny(250.0), stops_of(tiny(250.0)), seed=1, params=AnnealParams(iterations=300))
+    free = routewise(tiny(0.0), stops_of(tiny(0.0)), seed=1, params=AnnealParams(iterations=300))
+
+    assert used(paid) == 1
+    assert used(free) == 2
 
 
 def test_time_goal_delta_matches_total():

@@ -80,6 +80,7 @@ public final class RunDtos {
      */
     public record ExcludedShipment(Long shipmentId, String orderNumber, String reason) {}
 
+    /** @param makespanS when the day ends: the longest route (last vehicle back), seconds; null without routes */
     public record RunSummary(
             Long runId,
             Long planId,
@@ -93,7 +94,8 @@ public final class RunDtos {
             Short vehicleCount,
             Integer computationTimeMs,
             Long randomSeed,
-            Instant createdAt) {}
+            Instant createdAt,
+            Integer makespanS) {}
 
     /**
      * {@code geometryAvailable=false} means the optimizer could not be reached for

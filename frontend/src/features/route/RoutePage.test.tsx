@@ -210,6 +210,20 @@ describe('RoutePage', () => {
     expect(screen.getByText(/En düşük maliyet RouteWise'ın/)).toBeInTheDocument();
   });
 
+  it('should credit RouteWise for the earliest finish when its total time is longer', async () => {
+    opened = true;
+    // En hızlı hedef: iş araçlara bölünür — toplam süre uzar, gün erken biter.
+    saved = [
+      { ...summary({ ...RESULTS.ROUTEWISE!, totalDurationS: 6000 }, true), makespanS: 1500 },
+      { ...summary({ ...RESULTS.SAVINGS!, totalDurationS: 5100 }, false), makespanS: 5100 },
+    ];
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    const times = await screen.findByRole('table', { name: 'Süre tablosu' });
+    expect(within(times).getByText('Clarke-Wright').closest('tr')).toHaveTextContent('1 sa 25 dk');
+    expect(screen.getByText(/Gün en erken RouteWise'la biter: son araç 25 dk sonra dönüyor/)).toBeInTheDocument();
+  });
+
   it('should show the saved comparison after a reload', async () => {
     opened = true;
     saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => summary(RESULTS[a]!, i === 0));

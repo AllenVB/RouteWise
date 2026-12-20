@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -80,7 +81,13 @@ public class RunService {
         if (!plans.existsById(planId)) {
             throw ApiException.notFound("Plan");
         }
-        return runs.findByPlanIdOrderByIdDesc(planId).stream().map(RunService::summary).toList();
+        List<OptimizationRun> list = runs.findByPlanIdOrderByIdDesc(planId);
+        Map<Long, Integer> makespan = new HashMap<>();
+        if (!list.isEmpty()) {
+            routes.makespanOf(list.stream().map(OptimizationRun::getId).toList())
+                    .forEach(m -> makespan.put(m.getRunId(), m.getMakespanS()));
+        }
+        return list.stream().map(r -> summary(r, makespan.get(r.getId()))).toList();
     }
 
     /**
@@ -161,7 +168,9 @@ public class RunService {
                     geometry));
         }
 
-        return new RunDetail(summary(run),
+        Integer makespan = runRoutes.stream().map(PlannedRoute::getTotalDurationS)
+                .filter(Objects::nonNull).max(Integer::compare).orElse(null);
+        return new RunDetail(summary(run, makespan),
                 new DepotPoint(depot.getName(), Points.latOf(depot.getLocation()),
                         Points.lonOf(depot.getLocation())),
                 details, geometryAvailable);
@@ -217,10 +226,10 @@ public class RunService {
         return out;
     }
 
-    static RunSummary summary(OptimizationRun r) {
+    static RunSummary summary(OptimizationRun r, Integer makespanS) {
         return new RunSummary(r.getId(), r.getPlanId(), r.getAlgorithm(), r.isApplied(), r.isBaseline(),
                 r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalFuelL(), r.getTotalCostTry(),
-                r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt());
+                r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt(), makespanS);
     }
 
     private static <T> Map<Long, T> byId(List<T> rows, Function<T, Long> id) {
