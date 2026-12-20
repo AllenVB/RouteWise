@@ -156,6 +156,27 @@ COST = "COST"
 TIME = "TIME"
 BALANCED = "BALANCED"
 TIE_BREAK = 1e-3
+# Süre hedefinde toplam araç süresinin ağırlığı. Asıl amaç son aracın dönüşüdür
+# (gün ne zaman biter); toplam süre yalnızca eşit bitişte sürücü saatini azaltır ve
+# bitişi oynatmayan rotalarda aramaya yön verir. 0.1: bitişi 1 dk öne çekmek için
+# en fazla 10 dk fazladan sürücü süresi kabul edilir.
+SPREAD = 0.1
+
+
+def makespan_goal(problem: Problem) -> bool:
+    """Süre hedefi rotaların toplamına değil en uzun rotaya (son dönen araç) bakar."""
+    return problem.goal == TIME
+
+
+def combine(problem: Problem, route_objectives: Sequence[float], durations: Sequence[float]) -> float:
+    """
+    Çözümün amacı. Maliyet ve dengeli hedefte rota amaçlarının toplamı; süre hedefinde
+    en uzun rota süresi + SPREAD × rota amaçlarının toplamı.
+    """
+    total = sum(route_objectives)
+    if makespan_goal(problem):
+        return max(durations, default=0.0) + SPREAD * total
+    return total
 
 
 def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> float:
@@ -189,8 +210,9 @@ def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) ->
         return money / cost_ref + clock / time_ref
     if problem.goal == TIME:
         clock += t[prev][DEPOT]
-        # Süre hedefi: toplam rota süresi; eşit sürede ucuz çözüm seçilsin diye
-        # maliyet çok küçük bir ağırlıkla eklenir (saniyenin binde biri / TL).
+        # Süre hedefinin rota payı: rota süresi; eşit sürede ucuz çözüm seçilsin diye
+        # maliyet çok küçük bir ağırlıkla eklenir (saniyenin binde biri / TL). Asıl
+        # amaç (son dönen araç) rotalar üstünden `combine` ile kurulur.
         money = 0.0 if c is None else (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
                                        + clock * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day)
         return clock + TIE_BREAK * money
@@ -204,4 +226,6 @@ def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) ->
 
 
 def solution_objective(problem: Problem, solution: Solution) -> float:
-    return sum(route_objective(problem, r.vehicle, r.stops) for r in solution.routes)
+    return combine(problem,
+                   [route_objective(problem, r.vehicle, r.stops) for r in solution.routes],
+                   [route_duration(problem, r.stops) for r in solution.routes])

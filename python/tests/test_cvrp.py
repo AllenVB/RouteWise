@@ -175,10 +175,14 @@ def total_duration(p: Problem, routes: list[list[int]]) -> float:
 
 
 @pytest.mark.parametrize("seed", range(8))
-def test_time_goal_routewise_never_slower_than_any_compared_method(seed):
-    """Süre hedefinde vaat süre üzerinedir; kurucular yine maliyet hedefiyle kurulur."""
+def test_time_goal_routewise_never_worse_than_any_compared_method(seed):
+    """
+    Süre hedefinde vaat bitiş üzerinedir: son dönen araç + SPREAD × toplam süre hiçbir
+    kurucudan kötü değil. Kurucular yine maliyet hedefiyle kurulur.
+    """
     p = euclid(300 + seed, 20, [300.0, 200.0, 150.0])
-    rw = routewise(p.with_goal("TIME"), stops_of(p), seed=seed, params=AnnealParams(iterations=200))
+    fast = p.with_goal("TIME")
+    rw = routewise(fast, stops_of(p), seed=seed, params=AnnealParams(iterations=200))
 
     assert feasible(p, rw.routes)
     for build in (savings, nearest_neighbor_fleet, naive_fleet):
@@ -187,7 +191,35 @@ def test_time_goal_routewise_never_slower_than_any_compared_method(seed):
         except InfeasibleError:
             continue
         if feasible(p, routes):
-            assert total_duration(p, rw.routes) <= total_duration(p, routes) + 1e-6, build.__name__
+            assert rw.total <= RouteSet(fast, routes).total + 1e-6, build.__name__
+
+
+def makespan(p: Problem, routes: list[list[int]]) -> float:
+    return max((route_duration(p, r) for r in routes), default=0.0)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_time_goal_finishes_the_day_earlier_by_spreading_work(seed):
+    """Bol kapasitede maliyet tek araçta toplar; süre hedefi işi araçlara bölüp günü erken bitirir."""
+    p = euclid(500 + seed, 16, [10_000.0, 10_000.0, 10_000.0])
+    cheap = routewise(p, stops_of(p), seed=seed, params=AnnealParams(iterations=300))
+    fast = routewise(p.with_goal("TIME"), stops_of(p), seed=seed, params=AnnealParams(iterations=300))
+
+    assert feasible(p, fast.routes)
+    assert sum(1 for r in fast.routes if r) > sum(1 for r in cheap.routes if r)
+    assert makespan(p, fast.routes) < makespan(p, cheap.routes)
+
+
+def test_time_goal_delta_matches_total():
+    """En uzun rota toplanabilir değil: delta, uygulanan hamlenin toplam farkıyla birebir aynı olmalı."""
+    p = euclid(21, 12, [10_000.0, 10_000.0]).with_goal("TIME")
+    stops = stops_of(p)
+    rs = RouteSet(p, [stops[:8], stops[8:]])
+    for changes in ({0: stops[:4], 1: stops[4:]}, {0: stops[:10], 1: stops[10:]}, {1: stops[8:][::-1]}):
+        d = rs.delta(changes)
+        before = rs.total
+        rs.apply(changes)
+        assert d == pytest.approx(rs.total - before)
 
 
 @pytest.mark.parametrize("seed", range(8))

@@ -8,7 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <ul>
  *   <li>more than {@code fastAbove}: {@link Goal#TIME} — a busy day; the priority is
- *       getting everything delivered that day, so total route time is minimised</li>
+ *       getting everything delivered that day, so the last vehicle's return
+ *       (when the day ends) is minimised</li>
  *   <li>fewer than {@code economyBelow}: {@link Goal#COST} — a quiet day; the
  *       priority is the cheapest way to deliver</li>
  *   <li>in between (inclusive): {@link Goal#BALANCED} — price/performance</li>

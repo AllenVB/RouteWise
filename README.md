@@ -42,8 +42,8 @@ ağırlıkla tartılır; dolu depo atlanır. Her depo kendi siparişlerini kendi
 kendi günlük planında dağıtır (`/firma/depolar`, Rota sayfasında depo seçimi).
 
 **Otomatik strateji.** RouteWise'ın hedefi günün (deponun) kargo sayısından seçilir
-(`routewise.goal-policy`): 5'in altı en düşük maliyet, 10'un üstü en kısa süre (kargolar
-gününde dağıtılsın), arası fiyat/performans (dengeli).
+(`routewise.goal-policy`): 5'in altı en düşük maliyet, 10'un üstü en hızlı (kargolar
+gününde dağıtılsın: son dönen aracın süresi en kısa), arası fiyat/performans (dengeli).
 
 Müşteri bazlı zaman penceresi (VRPTW) kapsam dışıdır: "tüm teslimatlar gün içinde
 bitsin" rota başına tek bir süre üst sınırıdır.

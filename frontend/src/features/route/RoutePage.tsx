@@ -36,7 +36,7 @@ export type Goal = 'COST' | 'TIME' | 'BALANCED';
 export const strategyText: Record<Goal, { title: string; why: string }> = {
   COST: { title: 'En tasarruflu', why: 'Az kargo var: öncelik en düşük maliyet.' },
   BALANCED: { title: 'Fiyat / performans', why: 'Orta yoğunluk: maliyet ve süre birlikte dengelenir.' },
-  TIME: { title: 'En hızlı', why: 'Çok kargo var: öncelik hepsini gününde dağıtmak, toplam süre en kısa.' },
+  TIME: { title: 'En hızlı', why: 'Çok kargo var: öncelik hepsini gününde dağıtmak; iş araçlara bölünür, gün en erken biter.' },
 };
 
 /** Sunucudaki kuralın aynısı — yalnızca hesaplamadan önce göstermek için; asıl karar sunucuda. */
@@ -314,7 +314,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
       </div>
       <p className="muted">
         Süre: araçların yolda ve teslimatta geçirdiği toplam süre. RouteWise günün stratejisinde tüm yöntemleri geçer: az
-        kargoda maliyette, çok kargoda sürede; aradaki günlerde maliyet ve süre, rakiplerin en iyisine göre yüzde olarak
+        kargoda maliyette, çok kargoda günün bitişinde (son dönen araç); aradaki günlerde maliyet ve süre, rakiplerin en iyisine göre yüzde olarak
         eşit ağırlıkla tartılır. Diğer ölçüde de çoğunlukla öndedir, ama güçlü bir yöntem o ölçüde daha iyi olabilir; tablo bunu
         olduğu gibi gösterir. Negatif değer RouteWise'ın o ölçüde geride kaldığını gösterir.
       </p>
