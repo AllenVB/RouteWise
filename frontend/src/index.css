@@ -109,3 +109,13 @@ tr.selectable:hover, tr.selected { background: var(--info-bg); }
 fieldset.goal { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 fieldset.goal legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
 .goal-option { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+.strategy { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.strategy .rule { font-size: 12px; }
+.depot-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.depot-tabs .count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: rgba(0,0,0,.08); font-size: 12px; }
+.depot-tabs .primary .count { background: rgba(255,255,255,.25); }
+.occupancy { height: 10px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.occupancy > span { display: block; height: 100%; background: var(--primary, #1f5fbf); }
+.occupancy.high > span { background: var(--danger, #c0392b); }
+.depot-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.steps, .facts { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }

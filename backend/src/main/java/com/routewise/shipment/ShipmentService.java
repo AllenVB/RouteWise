@@ -8,6 +8,7 @@ import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
 import com.routewise.recipient.RecipientRepository;
 import com.routewise.shipment.ShipmentDtos.CreateRequest;
+import com.routewise.shipment.ShipmentDtos.TimeWindowRequest;
 import com.routewise.shipment.ShipmentDtos.UpdateRequest;
 
 import org.slf4j.Logger;
@@ -26,9 +27,12 @@ public class ShipmentService {
     private final AddressRepository addresses;
     private final RecipientRepository recipients;
     private final OrderNumberGenerator orderNumbers;
+    private final TimeWindowService timeWindows;
 
     public ShipmentService(ShipmentRepository shipments, AddressRepository addresses,
-                           RecipientRepository recipients, OrderNumberGenerator orderNumbers) {
+                           RecipientRepository recipients, OrderNumberGenerator orderNumbers,
+                           TimeWindowService timeWindows) {
+        this.timeWindows = timeWindows;
         this.shipments = shipments;
         this.addresses = addresses;
         this.recipients = recipients;
@@ -37,7 +41,15 @@ public class ShipmentService {
 
     @Transactional(readOnly = true)
     public Page<Shipment> list(ShipmentStatus status, String q, LocalDate date, Pageable pageable) {
-        return shipments.findAll(ShipmentSpecifications.filter(status, normalizeQuery(q), date), pageable);
+        return list(status, q, date, null, false, pageable);
+    }
+
+    /** @param central whether {@code depotId} is the central depot, which also holds depot-less records */
+    @Transactional(readOnly = true)
+    public Page<Shipment> list(ShipmentStatus status, String q, LocalDate date, Long depotId, boolean central,
+                               Pageable pageable) {
+        return shipments.findAll(
+                ShipmentSpecifications.filter(status, normalizeQuery(q), date, depotId, central), pageable);
     }
 
     /** Boş veya yalnızca boşluktan oluşan arama metni filtre sayılmaz. */
@@ -79,6 +91,7 @@ public class ShipmentService {
                 req.weightKg(),
                 req.priority() == null ? 0 : req.priority(),
                 req.serviceTimeMin() == null ? 5 : req.serviceTimeMin());
+        timeWindows.apply(shipment, req.timeWindowStart(), req.timeWindowEnd());
 
         Shipment saved = shipments.save(shipment);
         log.info("kargo olusturuldu: {}", saved.getOrderNumber());
@@ -94,6 +107,13 @@ public class ShipmentService {
                     "Kargo yola çıktıktan sonra bilgileri değiştirilemez.");
         }
         shipment.update(req.weightKg(), req.priority(), req.serviceTimeMin());
+        return shipment;
+    }
+
+    @Transactional
+    public Shipment setTimeWindow(Long id, TimeWindowRequest req) {
+        Shipment shipment = get(id);
+        timeWindows.apply(shipment, req.start(), req.end());
         return shipment;
     }
 

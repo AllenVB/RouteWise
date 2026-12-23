@@ -1,5 +1,7 @@
 package com.routewise.depot;
 
+import java.util.List;
+
 import com.routewise.address.AddressValidationProperties;
 import com.routewise.address.ServiceAreaRepository;
 import com.routewise.address.ServiceAreaRepository.SnapResult;
@@ -37,7 +39,10 @@ public class DepotService {
         this.props = props;
     }
 
-    /** Scope is a single depot; with more, plans would have to name theirs. */
+    /**
+     * The first (central) depot. Plans and shipments that name no depot belong here,
+     * and single-depot features (experiments, tour comparison) use it.
+     */
     @Transactional
     public Depot primary() {
         Depot depot = depots.findFirstByOrderByIdAsc()
@@ -47,6 +52,53 @@ public class DepotService {
             attachToGraph(depot);
         }
         return depot;
+    }
+
+    @Transactional(readOnly = true)
+    public Long primaryId() {
+        return depots.findFirstByOrderByIdAsc().map(Depot::getId)
+                .orElseThrow(() -> new ApiException(ErrorCode.INTERNAL_ERROR, "Tanımlı depo yok."));
+    }
+
+    /** The depot, attached to the road graph. */
+    @Transactional
+    public Depot byId(Long id) {
+        Depot depot = depots.findById(id).orElseThrow(() -> ApiException.notFound("Depo"));
+        if (depot.getSnappedNodeId() == null) {
+            attachToGraph(depot);
+        }
+        return depot;
+    }
+
+    /** All depots in id order (the first is the central one), each attached to the road graph. */
+    @Transactional
+    public List<Depot> all() {
+        List<Depot> all = depots.findAllByOrderByIdAsc();
+        all.stream().filter(d -> d.getSnappedNodeId() == null).forEach(this::attachToGraph);
+        return all;
+    }
+
+    /**
+     * Fair-workload settings of a depot: the stop cap per courier (null removes it) and
+     * the statutory break. They apply from the next optimization; dispatched routes keep theirs.
+     */
+    @Transactional
+    public Depot updateWorkload(Long id, Short maxStopsPerRoute, boolean breakEnabled) {
+        Depot depot = depots.findById(id).orElseThrow(() -> ApiException.notFound("Depo"));
+        try {
+            depot.setWorkload(maxStopsPerRoute, breakEnabled);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, e.getMessage());
+        }
+        log.info("depo '{}' is yuku: kurye basina en fazla {} durak, mola {}", depot.getName(),
+                maxStopsPerRoute == null ? "sinirsiz" : maxStopsPerRoute, breakEnabled ? "acik" : "kapali");
+        return depot;
+    }
+
+    /** {@code null} means the central depot, as for records from before there were several. */
+    @Transactional
+    public Depot byIdOrPrimary(Long id) {
+        return id == null ? primary() : byId(id);
     }
 
     private void attachToGraph(Depot depot) {

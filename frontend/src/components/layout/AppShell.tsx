@@ -24,7 +24,8 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
     } finally {
       authStore.signOut();
       queryClient.clear();
-      navigate('/giris', { replace: true });
+      // Çıkış yapan kullanıcıya form gösterilir; demo girişi kendiliğinden yeniden açmasın.
+      navigate('/giris?hesap', { replace: true });
     }
   }
 

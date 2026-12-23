@@ -1,5 +1,7 @@
 package com.routewise.shipment;
 
+import java.math.BigDecimal;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -46,4 +48,34 @@ public interface ShipmentRepository
             ORDER BY s.createdAt ASC, s.id ASC
             """)
     List<Shipment> findPlannableOn(@Param("date") LocalDate date);
+
+    /**
+     * {@link #findPlannableOn} for one depot. Shipments without a depot (older records)
+     * belong to the central depot, so they are included when {@code central} is true.
+     */
+    @Query("""
+            SELECT s FROM Shipment s
+            WHERE ((s.status = com.routewise.shipment.ShipmentStatus.BEKLEMEDE
+                    AND (s.deliveryDate IS NULL OR s.deliveryDate = :date))
+                OR (s.status = com.routewise.shipment.ShipmentStatus.ERTELENDI
+                    AND s.postponedTo <= :date))
+              AND (s.depotId = :depotId OR (:central = TRUE AND s.depotId IS NULL))
+            ORDER BY s.createdAt ASC, s.id ASC
+            """)
+    List<Shipment> findPlannableOnAt(@Param("date") LocalDate date, @Param("depotId") Long depotId,
+                                     @Param("central") boolean central);
+
+    /** Cargo waiting in a depot (not yet on a vehicle): per depot id, kg and count; null = central. */
+    @Query(value = """
+            SELECT depot_id AS depotId, COALESCE(SUM(weight_kg), 0) AS storedKg, COUNT(*) AS storedCount
+            FROM shipments WHERE status IN ('BEKLEMEDE', 'ERTELENDI')
+            GROUP BY depot_id
+            """, nativeQuery = true)
+    List<DepotLoad> storedPerDepot();
+
+    interface DepotLoad {
+        Long getDepotId();
+        BigDecimal getStoredKg();
+        long getStoredCount();
+    }
 }

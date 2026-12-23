@@ -65,3 +65,46 @@ export function useDownloadReport() {
     },
   });
 }
+
+const deviationSchema = z.object({
+  stops: z.number(),
+  onTime: z.number(),
+  early: z.number(),
+  late: z.number(),
+  onTimePct: z.number().nullable(),
+  /** İşaretli ortalama, dk: artı = plandan geç. */
+  meanMin: z.number().nullable(),
+  medianAbsMin: z.number().nullable(),
+  p90AbsMin: z.number().nullable(),
+});
+export type Deviation = z.infer<typeof deviationSchema>;
+
+export const etaAccuracySchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  toleranceMin: z.number(),
+  overall: deviationSchema,
+  couriers: z.array(z.object({
+    courierId: z.number().nullable(),
+    courierName: z.string().nullable(),
+    deviation: deviationSchema,
+    meanObservedServiceMin: z.number().nullable(),
+  })),
+  byHour: z.array(z.object({ hour: z.number(), stops: z.number(), meanMin: z.number() })),
+  windows: z.object({ withWindow: z.number(), inside: z.number(), insidePct: z.number().nullable() }),
+  observedServiceStops: z.number(),
+  meanObservedServiceMin: z.number().nullable(),
+  meanPlannedServiceMin: z.number().nullable(),
+});
+export type EtaAccuracy = z.infer<typeof etaAccuracySchema>;
+
+/** Plan ve gerçek: boş tarih sunucu varsayılanı (son 30 gün). */
+export function useEtaAccuracy(from: string, to: string) {
+  const p = new URLSearchParams();
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
+  return useQuery({
+    queryKey: ['eta-accuracy', from, to],
+    queryFn: () => api(`/analytics/eta-accuracy?${p}`, { schema: etaAccuracySchema }),
+  });
+}

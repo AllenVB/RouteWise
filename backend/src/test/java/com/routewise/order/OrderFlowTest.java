@@ -3,6 +3,7 @@ package com.routewise.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,6 +19,8 @@ import jakarta.persistence.EntityManager;
 
 import com.routewise.address.AddressDtos.ValidationResult;
 import com.routewise.address.AddressValidator;
+import com.routewise.routing.matrix.DistanceMatrix;
+import com.routewise.routing.matrix.DistanceMatrixProvider;
 import com.routewise.shipment.ShipmentRepository;
 import com.routewise.support.ApiTest;
 
@@ -41,6 +44,9 @@ class OrderFlowTest extends ApiTest {
     @MockitoBean
     private AddressValidator validator;
 
+    @MockitoBean
+    private DistanceMatrixProvider matrices;
+
     @Autowired
     private ShipmentRepository shipments;
 
@@ -48,12 +54,51 @@ class OrderFlowTest extends ApiTest {
     private EntityManager em;
 
     private LocalDate today;
+    private long central;
+    private long east;
 
     @BeforeEach
     void seed() {
         today = LocalDate.now(TZ);
         user("firma@test", "COMPANY");
         when(validator.validate(anyDouble(), anyDouble(), any())).thenReturn(acceptable("Cumhuriyet Caddesi"));
+        central = depot("Merkez", 1L, 6000);
+        east = depot("Doğu", 2L, 4000);
+        jdbc.update("""
+                INSERT INTO cost_parameters (fuel_price_per_l, driver_cost_per_hour, priority_penalty, effective_from)
+                VALUES (44, 150, 25, DATE '2026-01-01')
+                """);
+        // Adres (düğüm 101) doğu deposuna 1 km, merkeze 5 km: doğu hem ucuz hem hızlı.
+        when(matrices.forNodes(anyList())).thenAnswer(inv -> matrix(inv.getArgument(0)));
+    }
+
+    private long depot(String name, long node, int capacityKg) {
+        long id = jdbc.queryForObject("""
+                INSERT INTO depots (name, location, max_route_duration_min, snapped_node_id, capacity_kg)
+                VALUES (?, ST_SetSRID(ST_MakePoint(27.97, 40.35), 4326), 540, ?, ?) RETURNING id
+                """, Long.class, name, node, capacityKg);
+        jdbc.update("""
+                INSERT INTO vehicles (depot_id, plate, capacity_kg, fuel_l_per_100km, fixed_cost_per_day)
+                VALUES (?, ?, 1000, 9, 250)
+                """, id, "10 T " + node);
+        return id;
+    }
+
+    private static DistanceMatrix matrix(List<Long> ids) {
+        Map<Long, Double> toAddress = Map.of(1L, 5000.0, 2L, 1000.0, 101L, 0.0);
+        int n = ids.size();
+        Double[][] d = new Double[n][n];
+        Double[][] t = new Double[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                long a = ids.get(i);
+                long b = ids.get(j);
+                double m = a == b ? 0 : a == 101L ? toAddress.get(b) : b == 101L ? toAddress.get(a) : 4000;
+                d[i][j] = m;
+                t[i][j] = m / 10;   // 36 km/sa
+            }
+        }
+        return new DistanceMatrix("h", ids, d, t, 0);
     }
 
     private static ValidationResult acceptable(String street) {
@@ -141,6 +186,58 @@ class OrderFlowTest extends ApiTest {
                     """.formatted(today))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+            assertThat(shipments.count()).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("depoya yönlendirme")
+    class DepotRouting {
+
+        @Test
+        @DisplayName("sipariş fiyat/performans olarak en uygun depoya yönlendirilir ve orada bekler")
+        void shouldRouteOrderToBestDepot() throws Exception {
+            order(body("Doğulu", null, today.toString()))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.depotId").value(east));
+
+            mvc.perform(get("/api/v1/depots").header("Authorization", bearer("firma@test")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(central))
+                    .andExpect(jsonPath("$[0].central").value(true))
+                    .andExpect(jsonPath("$[0].storedCount").value(0))
+                    .andExpect(jsonPath("$[1].id").value(east))
+                    .andExpect(jsonPath("$[1].storedKg").value(4.5))
+                    .andExpect(jsonPath("$[1].storedCount").value(1))
+                    .andExpect(jsonPath("$[1].vehicles[0].plate").value("10 T 2"));
+            mvc.perform(get("/api/v1/shipments").param("date", today.toString())
+                            .param("depotId", String.valueOf(central))
+                            .header("Authorization", bearer("firma@test")))
+                    .andExpect(jsonPath("$.content.length()").value(0));
+            assertThat(shipments.findPlannableOnAt(today, east, false)).hasSize(1);
+            assertThat(shipments.findPlannableOnAt(today, central, true)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("en uygun depo doluysa sıradaki depoya yönlendirilir")
+        void shouldSkipFullDepot() throws Exception {
+            jdbc.update("UPDATE depots SET capacity_kg = 3 WHERE id = ?", east);
+
+            order(body("Doğulu", null, today.toString()))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.depotId").value(central));
+        }
+
+        @Test
+        @DisplayName("tüm depolar doluysa 409 ve hiçbir şey yazılmaz")
+        void shouldRejectWhenAllDepotsFull() throws Exception {
+            jdbc.update("UPDATE depots SET capacity_kg = 3");
+
+            order(body("Sığmayan", null, today.toString()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("Tüm depolar dolu; yeni sipariş alınamıyor."));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE full_name = 'Sığmayan'", Long.class))
+                    .isZero();
             assertThat(shipments.count()).isZero();
         }
     }

@@ -12,6 +12,8 @@ const runSummarySchema = z.object({
   totalDurationS: z.number(),
   totalCostTry: z.number().nullable(),
   vehicleCount: z.number(),
+  /** Gün ne zaman biter: en uzun rota (son dönen araç), saniye. */
+  makespanS: z.number().nullable().optional(),
 });
 export type RunSummary = z.infer<typeof runSummarySchema>;
 
@@ -24,13 +26,21 @@ export function usePlanRuns(planId: number | undefined) {
   });
 }
 
-/** Günün planı; yoksa `null` — 404 burada hata değil, "henüz açılmadı" demektir. */
-export function usePlanForDate(date: string) {
+/** Plan önbellek anahtarı: depo verilmezse merkez deponun planı. */
+export const planKey = (date: string, depotId?: number) => (depotId === undefined ? ['plan', date] : ['plan', date, depotId]);
+
+/**
+ * Günün (depo verilirse o deponun) planı; yoksa `null` — 404 burada hata değil,
+ * "henüz açılmadı" demektir.
+ */
+export function usePlanForDate(date: string, depotId?: number, enabled = true) {
   return useQuery({
-    queryKey: ['plan', date],
+    queryKey: planKey(date, depotId),
+    enabled,
     queryFn: async () => {
       try {
-        return await api(`/plans?date=${date}`, { schema: planSchema });
+        const depot = depotId === undefined ? '' : `&depotId=${depotId}`;
+        return await api(`/plans?date=${date}${depot}`, { schema: planSchema });
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return null;
         throw e;
@@ -90,5 +100,17 @@ export function useDispatch(planId: number | undefined, date: string) {
   return useMutation({
     mutationFn: () => api(`/plans/${planId}/dispatch`, { method: 'POST', schema: dispatchResultSchema }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['plan', date] }),
+  });
+}
+
+const goalPolicySchema = z.object({ economyBelow: z.number(), fastAbove: z.number() });
+export type GoalPolicy = z.infer<typeof goalPolicySchema>;
+
+/** Otomatik hedefin eşikleri (sunucu ayarı). */
+export function useGoalPolicy() {
+  return useQuery({
+    queryKey: ['goal-policy'],
+    queryFn: () => api('/plans/goal-policy', { schema: goalPolicySchema }),
+    staleTime: Infinity,
   });
 }

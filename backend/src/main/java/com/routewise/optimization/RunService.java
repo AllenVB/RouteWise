@@ -1,10 +1,12 @@
 package com.routewise.optimization;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,12 +58,14 @@ public class RunService {
     private final OptimizerClient optimizer;
     private final RecipientRepository recipients;
     private final UserRepository users;
+    private final Clock clock;
 
     public RunService(OptimizationRunRepository runs, PlannedRouteRepository routes,
                       RouteStopRepository stops, DeliveryPlanRepository plans,
                       ShipmentRepository shipments, AddressRepository addresses,
                       VehicleRepository vehicles, DepotService depots, OptimizerClient optimizer,
-                      RecipientRepository recipients, UserRepository users) {
+                      RecipientRepository recipients, UserRepository users, Clock clock) {
+        this.clock = clock;
         this.runs = runs;
         this.routes = routes;
         this.stops = stops;
@@ -80,7 +84,13 @@ public class RunService {
         if (!plans.existsById(planId)) {
             throw ApiException.notFound("Plan");
         }
-        return runs.findByPlanIdOrderByIdDesc(planId).stream().map(RunService::summary).toList();
+        List<OptimizationRun> list = runs.findByPlanIdOrderByIdDesc(planId);
+        Map<Long, Integer> makespan = new HashMap<>();
+        if (!list.isEmpty()) {
+            routes.makespanOf(list.stream().map(OptimizationRun::getId).toList())
+                    .forEach(m -> makespan.put(m.getRunId(), m.getMakespanS()));
+        }
+        return list.stream().map(r -> summary(r, makespan.get(r.getId()))).toList();
     }
 
     /**
@@ -117,7 +127,10 @@ public class RunService {
 
     private RunDetail build(OptimizationRun run, List<PlannedRoute> runRoutes, boolean withGeometry) {
         Long runId = run.getId();
-        Depot depot = depots.primary();
+        // Rotanın başladığı depo, planın deposudur.
+        Depot depot = plans.findById(run.getPlanId())
+                .map(p -> depots.byIdOrPrimary(p.getDepotId()))
+                .orElseGet(depots::primary);
 
         Map<Long, List<RouteStop>> stopsByRoute = stops
                 .findByRouteIdInOrderByRouteIdAscSequenceNoAsc(
@@ -155,10 +168,12 @@ public class RunService {
                     r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalLoadKg(),
                     r.getTotalFuelL(), r.getTotalCostTry(),
                     rs.stream().map(s -> stopDetail(s, shipmentById, addressById, people)).toList(),
-                    geometry));
+                    geometry, r.getBreakAfterSeq(), r.getBreakDurationS()));
         }
 
-        return new RunDetail(summary(run),
+        Integer makespan = runRoutes.stream().map(PlannedRoute::getTotalDurationS)
+                .filter(Objects::nonNull).max(Integer::compare).orElse(null);
+        return new RunDetail(summary(run, makespan),
                 new DepotPoint(depot.getName(), Points.latOf(depot.getLocation()),
                         Points.lonOf(depot.getLocation())),
                 details, geometryAvailable);
@@ -182,7 +197,7 @@ public class RunService {
         return LineString.of(line);
     }
 
-    private static StopDetail stopDetail(RouteStop s, Map<Long, Shipment> shipments,
+    private StopDetail stopDetail(RouteStop s, Map<Long, Shipment> shipments,
                                          Map<Long, Address> addresses, Map<Long, User> recipientUsers) {
         Shipment sh = shipments.get(s.getShipmentId());
         Address a = sh == null ? null : addresses.get(sh.getAddressId());
@@ -194,7 +209,10 @@ public class RunService {
                 a == null ? null : Points.lonOf(a.getLocation()),
                 s.getDistanceFromPrevM(), s.getDurationFromPrevS(), s.getEta(), s.getStatus(),
                 u == null ? null : u.getFullName(), u == null ? null : u.getPhone(),
-                s.getActualArrival(), s.getFailureReason());
+                s.getActualArrival(), s.getFailureReason(),
+                sh == null ? null : sh.getTimeWindowStart(), sh == null ? null : sh.getTimeWindowEnd(),
+                sh == null ? null : StopTiming.windowOffsetMin(s.getEta(), sh.getTimeWindowStart(),
+                        sh.getTimeWindowEnd(), clock.getZone()));
     }
 
     /** recipientId -> o alıcının kullanıcı kaydı (ad, telefon); kurye alıcıyı arayabilsin. */
@@ -214,10 +232,10 @@ public class RunService {
         return out;
     }
 
-    static RunSummary summary(OptimizationRun r) {
+    static RunSummary summary(OptimizationRun r, Integer makespanS) {
         return new RunSummary(r.getId(), r.getPlanId(), r.getAlgorithm(), r.isApplied(), r.isBaseline(),
                 r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalFuelL(), r.getTotalCostTry(),
-                r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt());
+                r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt(), makespanS);
     }
 
     private static <T> Map<Long, T> byId(List<T> rows, Function<T, Long> id) {

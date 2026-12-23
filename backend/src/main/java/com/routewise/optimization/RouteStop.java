@@ -50,6 +50,14 @@ public class RouteStop {
     @Column(name = "failure_reason")
     private String failureReason;
 
+    /** Gözlenen teslim süresi (saniye); ölçülemediyse null. Bkz. {@code ServiceTimeLearner}. */
+    @Column(name = "observed_service_s")
+    private Integer observedServiceS;
+
+    /** Teslim süresi planda ne sayıldı (öğrenilmiş ya da kargonun kendi tahmini). */
+    @Column(name = "planned_service_s")
+    private Integer plannedServiceS;
+
     public static final String PENDING = "BEKLEMEDE";
     public static final String DELIVERED = "TESLIM_EDILDI";
     public static final String FAILED = "ULASILAMADI";
@@ -116,6 +124,14 @@ public class RouteStop {
         this.actualArrival = at;
     }
 
+    public void planService(Integer seconds) {
+        this.plannedServiceS = seconds;
+    }
+
+    public void observeService(int seconds) {
+        this.observedServiceS = seconds;
+    }
+
     public void fail(Instant at, String reason) {
         this.status = FAILED;
         this.actualArrival = at;
@@ -133,4 +149,6 @@ public class RouteStop {
     public String getStatus() { return status; }
     public Instant getActualArrival() { return actualArrival; }
     public String getFailureReason() { return failureReason; }
+    public Integer getObservedServiceS() { return observedServiceS; }
+    public Integer getPlannedServiceS() { return plannedServiceS; }
 }

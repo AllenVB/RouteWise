@@ -31,6 +31,7 @@ import com.routewise.optimization.RunDtos.RouteDetail;
 import com.routewise.optimization.RunDtos.RunDetail;
 import com.routewise.optimization.RunDtos.StopDetail;
 import com.routewise.optimization.RunService;
+import com.routewise.optimization.ServiceTimeLearner;
 import com.routewise.plan.DeliveryPlan;
 import com.routewise.plan.DeliveryPlanRepository;
 import com.routewise.plan.PlanStatus;
@@ -60,8 +61,10 @@ class CourierServiceTest {
     private final DeliveryPlanRepository plans = mock(DeliveryPlanRepository.class);
     private final ShipmentRepository shipments = mock(ShipmentRepository.class);
     private final RunService runService = mock(RunService.class);
+    private final ServiceTimeLearner serviceTimes = mock(ServiceTimeLearner.class);
     private final CourierService service = new CourierService(couriers, routes, stops, shipments,
-            runService, new RouteCompletion(runs, routes, plans), Clock.fixed(NOW, ZoneId.of("Europe/Istanbul")));
+            runService, new RouteCompletion(runs, routes, plans), Clock.fixed(NOW, ZoneId.of("Europe/Istanbul")),
+            serviceTimes);
 
     private PlannedRoute route;
     private RouteStop first;
@@ -108,12 +111,13 @@ class CourierServiceTest {
     private RunDetail detail() {
         List<StopDetail> list = List.of(stop(first), stop(second));
         return new RunDetail(null, null, List.of(new RouteDetail(7L, 3L, "10 ABC 003", BigDecimal.TEN, 1,
-                BigDecimal.ONE, null, null, list, null)), false);
+                BigDecimal.ONE, null, null, list, null, null, null)), false);
     }
 
     private static StopDetail stop(RouteStop s) {
         return new StopDetail(s.getId(), s.getSequenceNo(), s.getShipmentId(), null, null, null, null,
-                BigDecimal.ONE, 1, null, s.getStatus(), null, null, s.getActualArrival(), s.getFailureReason());
+                BigDecimal.ONE, 1, null, s.getStatus(), null, null, s.getActualArrival(), s.getFailureReason(),
+                null, null, null);
     }
 
     @Nested

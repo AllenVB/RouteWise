@@ -79,6 +79,10 @@ class RouteCost:
     driver_try: float
     fixed_try: float
     penalty: float
+    # Zaman aralığı cezası (para değildir) ve aralık dışında geçen toplam süre.
+    window_penalty: float = 0.0
+    window_violation_s: float = 0.0
+    break_s: float = 0.0
 
     @property
     def money_try(self) -> float:
@@ -86,51 +90,116 @@ class RouteCost:
 
     @property
     def objective(self) -> float:
-        return self.money_try + self.penalty
+        return self.money_try + self.penalty + self.window_penalty
+
+
+@dataclass(frozen=True)
+class Walk:
+    """Bir rotanın tek geçişte ölçülen değerleri — bütün metrikler buradan türer."""
+
+    distance_m: float
+    clock_s: float            # depodan çıkıştan depoya dönüşe, mola dahil
+    weighted: float           # Σ öncelik × varış saniyesi
+    window_violation_s: float  # Σ aralık dışında kalınan süre (erken + geç)
+    break_s: float            # alınan mola (0 ya da problem.break_s)
+
+    @property
+    def paid_s(self) -> float:
+        """Ücretlendirilen süre: ara dinlenme çalışma süresinden sayılmaz."""
+        return self.clock_s - self.break_s
+
+
+_ZERO = Walk(0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+def after_service(problem: Problem, done: float, taken: bool) -> tuple[float, bool]:
+    """
+    Teslim bitişinden sonra: mola zamanı geldiyse ve henüz alınmadıysa mola eklenir.
+
+    Kurucular rotayı sona ekleyerek kurduğu için saati kendileri tutar; aynı kuralı
+    buradan alırlar ki mola her yerde aynı yerde alınsın.
+    """
+    if not taken and problem.has_break and done >= problem.break_at_s:  # type: ignore[operator]
+        return done + problem.break_s, True
+    return done, taken
+
+
+def walk(problem: Problem, stops: Sequence[int]) -> Walk:
+    """Boş rota depodan çıkmaz: her şey sıfır."""
+    if not stops:
+        return _ZERO
+    d, t, svc, prio = problem.dist_rows, problem.dur_rows, problem.service, problem.priority
+    dist = clock = weighted = 0.0
+    prev = DEPOT
+    if not problem.timed:
+        # Sıcak yol: aralık ve mola yoksa ek kontrol yok.
+        for i in stops:
+            dist += d[prev][i]
+            clock += t[prev][i]
+            weighted += prio[i] * clock
+            clock += svc[i]
+            prev = i
+        return Walk(dist + d[prev][DEPOT], clock + t[prev][DEPOT], weighted, 0.0, 0.0)
+
+    lo, hi = problem.window_lo, problem.window_hi
+    brk_at = problem.break_at_s if problem.has_break else None
+    brk = problem.break_s
+    taken = 0.0
+    off = 0.0
+    for i in stops:
+        dist += d[prev][i]
+        clock += t[prev][i]
+        weighted += prio[i] * clock
+        if clock < lo[i]:
+            off += lo[i] - clock
+        elif clock > hi[i]:
+            off += clock - hi[i]
+        clock += svc[i]
+        if brk_at is not None and not taken and clock >= brk_at:
+            clock += brk
+            taken = brk
+        prev = i
+    return Walk(dist + d[prev][DEPOT], clock + t[prev][DEPOT], weighted, off, taken)
 
 
 def route_cost(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> RouteCost:
     """Tek rotanın maliyet kırılımı. Boş rota depodan çıkmaz: her şey sıfır."""
     if not stops:
         return RouteCost(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    d, t, svc, prio = problem.dist_rows, problem.dur_rows, problem.service, problem.priority
-    dist = clock = weighted = 0.0
-    prev = DEPOT
-    for i in stops:
-        dist += d[prev][i]
-        clock += t[prev][i]
-        weighted += prio[i] * clock
-        clock += svc[i]
-        prev = i
-    dist += d[prev][DEPOT]
-    clock += t[prev][DEPOT]
-
+    w = walk(problem, stops)
     c = problem.costs
     if c is None:
-        return RouteCost(dist, clock, 0.0, 0.0, 0.0, 0.0, 0.0)
-    fuel_l = dist / 1000.0 * vehicle.fuel_l_per_100km / 100.0
+        return RouteCost(w.distance_m, w.clock_s, 0.0, 0.0, 0.0, 0.0, 0.0,
+                         window_violation_s=w.window_violation_s, break_s=w.break_s)
+    fuel_l = w.distance_m / 1000.0 * vehicle.fuel_l_per_100km / 100.0
     return RouteCost(
-        distance_m=dist,
-        duration_s=clock,
+        distance_m=w.distance_m,
+        duration_s=w.clock_s,
         fuel_l=fuel_l,
         fuel_try=fuel_l * c.fuel_price_per_l,
-        driver_try=clock / 3600.0 * c.driver_cost_per_hour,
+        driver_try=w.paid_s / 3600.0 * c.driver_cost_per_hour,
         fixed_try=vehicle.fixed_cost_per_day,
-        penalty=c.priority_penalty * weighted / 3600.0,
+        penalty=c.priority_penalty * w.weighted / 3600.0,
+        window_penalty=c.time_window_penalty * w.window_violation_s / 3600.0,
+        window_violation_s=w.window_violation_s,
+        break_s=w.break_s,
     )
 
 
 def route_duration(problem: Problem, stops: Sequence[int]) -> float:
-    """Depodan çıkıştan depoya dönüşe: yol + teslim süreleri. Boş rota 0."""
+    """Depodan çıkıştan depoya dönüşe: yol + teslim süreleri + mola. Boş rota 0."""
     if not stops:
         return 0.0
-    t, svc = problem.dur_rows, problem.service
-    clock = 0.0
-    prev = DEPOT
-    for i in stops:
-        clock += t[prev][i] + svc[i]
-        prev = i
-    return clock + t[prev][DEPOT]
+    if not problem.has_break:
+        # Zaman aralığı süreyi değiştirmez (bekleme yok); sıcak yol.
+        t, svc = problem.dur_rows, problem.service
+        clock = 0.0
+        prev = DEPOT
+        for i in stops:
+            clock += t[prev][i] + svc[i]
+            prev = i
+        return clock + t[prev][DEPOT]
+    return walk(problem, stops).clock_s
 
 
 def arrival_offsets(problem: Problem, stops: Sequence[int]) -> list[float]:
@@ -138,24 +207,96 @@ def arrival_offsets(problem: Problem, stops: Sequence[int]) -> list[float]:
     Her durağa depodan çıkıştan kaç saniye sonra varılır (teslim süresi öncesi).
 
     ETA'nın temelidir: backend bunu planın günü ve deponun açılış saatiyle
-    birleştirir. Önceki durakların teslim süreleri dahildir.
+    birleştirir. Önceki durakların teslim süreleri ve alınan mola dahildir.
     """
     t, svc = problem.dur_rows, problem.service
     clock = 0.0
+    taken = False
     prev = DEPOT
     out: list[float] = []
     for i in stops:
         clock += t[prev][i]
         out.append(clock)
-        clock += svc[i]
+        clock, taken = after_service(problem, clock + svc[i], taken)
         prev = i
     return out
+
+
+def break_after(problem: Problem, stops: Sequence[int]) -> int | None:
+    """Molanın alındığı durağın rotadaki konumu (0'dan); mola yoksa None."""
+    if not problem.has_break:
+        return None
+    t, svc = problem.dur_rows, problem.service
+    clock = 0.0
+    prev = DEPOT
+    for k, i in enumerate(stops):
+        clock += t[prev][i] + svc[i]
+        if clock >= problem.break_at_s:  # type: ignore[operator]
+            return k
+        prev = i
+    return None
+
+
+def window_offset(problem: Problem, i: int, arrival_s: float) -> float | None:
+    """Varışın aralığa göre yeri: negatif erken, pozitif geç, 0 içinde; aralık yoksa None."""
+    s = problem.stop(i)
+    if s.window_start_s is None and s.window_end_s is None:
+        return None
+    if s.window_start_s is not None and arrival_s < s.window_start_s:
+        return arrival_s - s.window_start_s
+    if s.window_end_s is not None and arrival_s > s.window_end_s:
+        return arrival_s - s.window_end_s
+    return 0.0
 
 
 COST = "COST"
 TIME = "TIME"
 BALANCED = "BALANCED"
-TIE_BREAK = 1e-3
+# Süre hedefi = son aracın dönüşü + SPREAD × toplam araç süresi + SECONDS_PER_TL × para.
+# Asıl amaç gün ne zaman biter; diğer iki terim gereksiz harcamayı frenler:
+# - SPREAD 0.1: bitişi 1 dk öne çekmek için en fazla 10 dk fazladan sürücü süresi;
+# - SECONDS_PER_TL 1.2: her TL, bitişi 1.2 sn öne çekmeli. Günlük gideri ₺250 olan bir
+#   araç ancak günü ~5 dk erken bitiriyorsa çıkar ("araç kendini ödesin").
+SPREAD = 0.1
+SECONDS_PER_TL = 1.2
+
+
+def makespan_goal(problem: Problem) -> bool:
+    """Süre hedefi rotaların toplamına değil en uzun rotaya (son dönen araç) bakar."""
+    return problem.goal == TIME
+
+
+def fairness_goal(problem: Problem) -> bool:
+    """Adil iş yükü cezası açık mı: rota toplamına ayrışmaz, `combine` kurar."""
+    return problem.costs is not None and problem.costs.fairness_penalty > 0
+
+
+def workload_spread(durations: Sequence[float]) -> float:
+    """Yola çıkan kuryeler arasında en uzun ve en kısa vardiyanın farkı (saniye)."""
+    used = [x for x in durations if x > 0]
+    return max(used) - min(used) if len(used) >= 2 else 0.0
+
+
+def fairness_money(problem: Problem, durations: Sequence[float]) -> float:
+    """Adil iş yükü cezası (TL karşılığı; para değildir)."""
+    if not fairness_goal(problem):
+        return 0.0
+    return problem.costs.fairness_penalty * workload_spread(durations) / 3600.0  # type: ignore[union-attr]
+
+
+def combine(problem: Problem, route_objectives: Sequence[float], durations: Sequence[float]) -> float:
+    """
+    Çözümün amacı. Maliyet ve dengeli hedefte rota amaçlarının toplamı; süre hedefinde
+    en uzun rota süresi + SPREAD × rota amaçlarının toplamı. Adil iş yükü cezası her
+    hedefte o hedefin birimine çevrilip eklenir.
+    """
+    total = sum(route_objectives)
+    fair = fairness_money(problem, durations)
+    if makespan_goal(problem):
+        return max(durations, default=0.0) + SPREAD * total + SECONDS_PER_TL * fair
+    if problem.goal == BALANCED and problem.balance is not None:
+        return total + fair / problem.balance[0]
+    return total + fair
 
 
 def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> float:
@@ -164,44 +305,34 @@ def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) ->
 
     Boş rota 0'dır: kullanılmayan araç ne yakıt ne sabit gider yazar. Bu yüzden
     iki rotayı birleştirmek bir aracın sabit giderini kazandırır.
+
+    Zaman aralığı cezası her hedefte paraya eklenir: müşteriye söz verilen saat
+    hızlı ya da ucuz dağıtım uğruna sessizce bozulmasın.
     """
     # route_cost ile aynı hesap, ara nesne üretmeden: yerel arama ve SA bunu
     # yüz binlerce kez çağırır. İkisinin eşitliği testte sabitlenmiştir.
     if not stops:
         return 0.0
-    d, t, svc, prio = problem.dist_rows, problem.dur_rows, problem.service, problem.priority
-    dist = clock = weighted = 0.0
-    prev = DEPOT
-    for i in stops:
-        dist += d[prev][i]
-        clock += t[prev][i]
-        weighted += prio[i] * clock
-        clock += svc[i]
-        prev = i
-    dist += d[prev][DEPOT]
+    w = walk(problem, stops)
+    dist, clock = w.distance_m, w.clock_s
     c = problem.costs
-    if problem.goal == BALANCED and problem.balance is not None:
-        clock += t[prev][DEPOT]
-        cost_ref, time_ref = problem.balance
-        money = 0.0 if c is None else (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
-                                       + clock * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day
-                                       + c.priority_penalty * weighted / 3600.0)
-        return money / cost_ref + clock / time_ref
-    if problem.goal == TIME:
-        clock += t[prev][DEPOT]
-        # Süre hedefi: toplam rota süresi; eşit sürede ucuz çözüm seçilsin diye
-        # maliyet çok küçük bir ağırlıkla eklenir (saniyenin binde biri / TL).
-        money = 0.0 if c is None else (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
-                                       + clock * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day)
-        return clock + TIE_BREAK * money
     if c is None:
-        return dist
-    clock += t[prev][DEPOT]
-    return (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
-            + clock * c.driver_cost_per_hour / 3600.0
-            + vehicle.fixed_cost_per_day
-            + c.priority_penalty * weighted / 3600.0)
+        return clock if problem.goal == TIME else (
+            clock / problem.balance[1] if problem.goal == BALANCED and problem.balance is not None else dist)
+    base = (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
+            + w.paid_s * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day
+            + c.time_window_penalty * w.window_violation_s / 3600.0)
+    if problem.goal == BALANCED and problem.balance is not None:
+        cost_ref, time_ref = problem.balance
+        return (base + c.priority_penalty * w.weighted / 3600.0) / cost_ref + clock / time_ref
+    if problem.goal == TIME:
+        # Süre hedefinin rota payı: rota süresi + paranın süre karşılığı (SPREAD ile
+        # çarpılınca SECONDS_PER_TL olur). Asıl amaç (son dönen araç) `combine` ile kurulur.
+        return clock + SECONDS_PER_TL / SPREAD * base
+    return base + c.priority_penalty * w.weighted / 3600.0
 
 
 def solution_objective(problem: Problem, solution: Solution) -> float:
-    return sum(route_objective(problem, r.vehicle, r.stops) for r in solution.routes)
+    return combine(problem,
+                   [route_objective(problem, r.vehicle, r.stops) for r in solution.routes],
+                   [route_duration(problem, r.stops) for r in solution.routes])

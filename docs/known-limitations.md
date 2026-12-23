@@ -11,8 +11,14 @@ olduğunu ve nasıl giderileceğini söyler. Tez raporunun "Sınırlılıklar ve
 | "RouteWise kanıtlı optimumda" iddiası yalnızca **tek araç ve ≤ 10 durak** için geçerli | Kesin arama (DFS dal-sınır) 10! = 3,6 milyon sırada saniyeler sürer; çok araçta atama × sıra on milyonlarca daldır | Büyük örneklerde alt sınır: tam sayılı programlama (OR-Tools / CBC) ya da Held-Karp ile 15–20 durağa çıkmak |
 | Deney senaryoları **sentetik** (gerçek yol grafı, rastgele nokta) | Yerel veritabanında yeterli gerçek teslimat geçmişi yok | Gerçek sevk geçmişinden örnekleme; mevsim / gün içi trafik farkı |
 | Süreler **serbest akış** hızıyla (yol sınıfı hız tablosu) | Trafik verisi yok | Saat dilimine göre hız katsayısı; geçmiş teslimat sürelerinden öğrenme |
-| Zaman pencereleri (alıcının "14–17 arası") yok | Problem CVRP olarak tanımlandı | VRPTW: amaç fonksiyonuna pencere ihlali cezası, olurlulukta sert pencere |
-| Tek depo | `DepotService.primary()` | Çok depolu planlama; depo seçimi de karar değişkeni |
+| Zaman pencereleri yalnızca **esnek** (ceza); sert pencere ve erken varışta bekleme yok | Sert pencere problem sınıfını (VRPTW) değiştirir, rota kurulamayabilir | Sert pencere seçeneği; erken varışta bekleme modeli |
+| Teslim süresi kurye dokunuşlarından **ölçülür**, yalnızca planlanan sırayla kapatılan ardışık duraklarda | Canlı GPS yok; sıra dışı kapanışta aradaki yol süresi bilinmez | Kurye uygulamasından varış anı (geofence) ile ölçüm |
+| Mola, çalışma gününün ortasından sonraki **ilk teslimin ardından** verilir; yeri kurye seçemez | Kanunun "ortalama bir zamanda" kuralı; amaç fonksiyonu basit kalsın | Molayı yerel aramada taşınabilir bir durak gibi modellemek |
+| Depo seçimi **sipariş anında**, sipariş başına (fiyat/performans); her depo kendi gününü ayrı planlar | Sipariş girerken anlık karar; depolar arası birlikte optimizasyon (MDVRP) ağır | Gün kapanışında MDVRP: depo ataması ile rotalar tek problemde |
+| Depo kapasitesi **bugün depoda bekleyen** yükle denetlenir, teslim gününe göre değil | Paketler depoya geldiği an yer kaplar | Gün bazlı stok projeksiyonu (gelecek tarihli siparişler için ayrı alan) |
+| Depo transferinde aktarma seferinin **araç günlük gideri** sayılmaz (yalnızca yakıt + sürücü süresi) | Aktarmayı kaynak deponun o gün zaten çalışan aracı yapar varsayımı | Ayrı servis aracı modeli; aktarma ile dağıtımın aynı araçla zincirlenmesi |
+| "En hızlı" strateji ek aracı **bitişi ₺ başına 1,2 sn** öne çektiğinde çıkarır | Sabit ödünleşim (`objective.SECONDS_PER_TL`); firma başına ayar yok | Firmanın "1 saat erken bitiş kaç TL eder" tercihini ayardan almak |
+| Deney ve tur karşılaştırma ekranları **merkez depodan** koşar | Algoritma karşılaştırması depodan bağımsız; tek depo tekrar üretilebilirliği korur | Deney kurulumuna depo seçimi |
 
 ## 2. Dinamik yeniden rotalama
 
@@ -43,3 +49,4 @@ olduğunu ve nasıl giderileceğini söyler. Tez raporunun "Sınırlılıklar ve
 | `typescript-eslint` 8.72.2'nin getirdiği `minimatch` için orta seviye audit uyarısı (yalnızca geliştirme aracı) | Düzelten 8.73.0 sürüm seçme kuralımız için henüz çok yeni | 8.73.0 iki haftayı doldurunca yükseltmek |
 | Harita bileşeni (`MapView`) birim testinde yok | MapLibre WebGL ister, jsdom'da çalışmaz. Bu yüzden maplibre 6 yükseltmesinde rota çizgilerinin kaybolması (worker adresi) testlerde değil, elle ekran kontrolünde bulundu | Playwright ile uçtan uca harita testleri (çizgi katmanında özellik sayısı) |
 | Tek backend örneği varsayımı (bellek içi debounce ve deney) | Basitlik | Yatay ölçek için kuyruk ve dağıtık kilit |
+| Yerel demoda giriş ekranı atlanır (`DEMO_LOGIN`, compose'ta varsayılan açık) | Sunum ve geliştirme kolaylığı | Gerçek kurulumda `DEMO_LOGIN=false` (uygulama varsayılanı kapalı) |

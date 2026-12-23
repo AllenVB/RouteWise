@@ -47,7 +47,23 @@ final class ShipmentSpecifications {
                                 cb.isNull(root.get("deliveryDate"))));
     }
 
+    /** The depot's shipments; those without a depot belong to the central one. */
+    static Specification<Shipment> inDepot(Long depotId, boolean central) {
+        if (depotId == null) {
+            return null;
+        }
+        return central
+                ? (root, query, cb) -> cb.or(cb.equal(root.get("depotId"), depotId), cb.isNull(root.get("depotId")))
+                : (root, query, cb) -> cb.equal(root.get("depotId"), depotId);
+    }
+
     static Specification<Shipment> filter(ShipmentStatus status, String q, LocalDate date) {
-        return Specification.allOf(hasStatus(status), orderNumberContains(q), deliveredOn(date));
+        return filter(status, q, date, null, false);
+    }
+
+    static Specification<Shipment> filter(ShipmentStatus status, String q, LocalDate date,
+                                          Long depotId, boolean central) {
+        return Specification.allOf(hasStatus(status), orderNumberContains(q), deliveredOn(date),
+                inDepot(depotId, central));
     }
 }

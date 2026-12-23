@@ -17,10 +17,15 @@ const verification = () =>
 const planning = () => import('./features/planning/PlanningPage').then((m) => ({ Component: m.PlanningPage }));
 // Karşılaştırma ekranı harita ve Recharts taşır; yalnızca açıldığında indirilir.
 const savings = () => import('./features/analytics/SavingsPage').then((m) => ({ Component: m.SavingsPage }));
+const etaAccuracy = () =>
+  import('./features/analytics/EtaAccuracyPage').then((m) => ({ Component: m.EtaAccuracyPage }));
 const comparison = () =>
   import('./features/comparison/ComparisonPage').then((m) => ({ Component: m.ComparisonPage }));
 const orders = () => import('./features/orders/OrdersPage').then((m) => ({ Component: m.OrdersPage }));
 const route = () => import('./features/route/RoutePage').then((m) => ({ Component: m.RoutePage }));
+const algorithmPage = () => import('./features/algorithm/AlgorithmPage').then((m) => ({ Component: m.AlgorithmPage }));
+const transferPage = () => import('./features/transfer/DepotTransferPage').then((m) => ({ Component: m.DepotTransferPage }));
+const depotsPage = () => import('./features/depots/DepotsPage').then((m) => ({ Component: m.DepotsPage }));
 const courierRoute = () => import('./features/courier/CourierRoutePage').then((m) => ({ Component: m.CourierRoutePage }));
 const myAddresses = () => import('./features/recipient/MyAddressesPage').then((m) => ({ Component: m.MyAddressesPage }));
 
@@ -33,6 +38,10 @@ const loading = <p className="muted">Yükleniyor…</p>;
 const companyNav: NavItem[] = [
   { to: '/firma/siparisler', label: 'Siparişler' },
   { to: '/firma/rota', label: 'Rota' },
+  { to: '/firma/depolar', label: 'Depolar' },
+  { to: '/firma/plan-gercek', label: 'Plan ve gerçek' },
+  { to: '/firma/depo-transfer', label: 'Depo transfer' },
+  { to: '/firma/algoritma', label: 'Algoritma' },
 ];
 const courierNav: NavItem[] = [{ to: '/kurye', label: 'Bugünkü rotam' }];
 
@@ -45,12 +54,16 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="siparisler" replace /> },
       { path: 'siparisler', lazy: orders, hydrateFallbackElement: loading },
       { path: 'rota', lazy: route, hydrateFallbackElement: loading },
+      { path: 'depolar', lazy: depotsPage, hydrateFallbackElement: loading },
+      { path: 'depo-transfer', lazy: transferPage, hydrateFallbackElement: loading },
+      { path: 'algoritma', lazy: algorithmPage, hydrateFallbackElement: loading },
       { path: 'kargolar', element: <ShipmentListPage /> },
       { path: 'kargolar/yeni', element: <NewShipmentPage /> },
       { path: 'dogrulama', lazy: verification, hydrateFallbackElement: loading },
       { path: 'planlama', lazy: planning, hydrateFallbackElement: loading },
       { path: 'karsilastirma', lazy: comparison, hydrateFallbackElement: loading },
       { path: 'raporlar', lazy: savings, hydrateFallbackElement: loading },
+      { path: 'plan-gercek', lazy: etaAccuracy, hydrateFallbackElement: loading },
     ],
   },
   {

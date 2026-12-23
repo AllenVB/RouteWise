@@ -69,6 +69,11 @@ export const shipmentSchema = z.object({
   /** Teslim günü; eski akışın kargolarında yok (her güne girer). */
   deliveryDate: z.string().nullable().optional(),
   createdAt: z.string(),
+  /** Kargonun beklediği ve dağıtılacağı depo; eski kayıtlarda yok (merkez). */
+  depotId: z.number().nullable().optional(),
+  /** Esnek teslimat saati aralığı ("HH:mm[:ss]"); yoksa günün her saati. */
+  timeWindowStart: z.string().nullable().optional(),
+  timeWindowEnd: z.string().nullable().optional(),
 });
 export type Shipment = z.infer<typeof shipmentSchema>;
 
@@ -133,6 +138,7 @@ export const planSchema = z.object({
   date: z.string(),
   status: z.enum(['TASLAK', 'SEVK_EDILDI', 'TAMAMLANDI']),
   createdAt: z.string(),
+  depotId: z.number().nullable().optional(),
 });
 export type Plan = z.infer<typeof planSchema>;
 
@@ -174,6 +180,8 @@ export const optimizeResponseSchema = z.object({
   distanceSavingsPct: z.number().nullable(),
   routes: z.array(z.object({ id: z.number(), vehicleId: z.number(), stopCount: z.number() })),
   excluded: z.array(excludedShipmentSchema),
+  /** RouteWise'ın kullandığı hedef (AUTO çözülmüş hâliyle); diğer yöntemlerde null. */
+  goal: z.enum(['COST', 'TIME', 'BALANCED']).nullable().optional(),
 });
 export type OptimizeResponse = z.infer<typeof optimizeResponseSchema>;
 
@@ -200,6 +208,10 @@ export const stopDetailSchema = z.object({
   recipientPhone: z.string().nullable(),
   actualArrival: z.string().nullable(),
   failureReason: z.string().nullable(),
+  timeWindowStart: z.string().nullable().optional(),
+  timeWindowEnd: z.string().nullable().optional(),
+  /** Planlanan varış aralığa göre, dakika: eksi erken, artı geç, 0 içeride; aralık yoksa null. */
+  windowOffsetMin: z.number().nullable().optional(),
 });
 export type StopDetail = z.infer<typeof stopDetailSchema>;
 
@@ -226,6 +238,9 @@ export const runDetailSchema = z.object({
     totalCostTry: z.number().nullable(),
     stops: z.array(stopDetailSchema),
     geometry: z.object({ type: z.literal('LineString'), coordinates: z.array(positionSchema) }).nullable(),
+    /** Kuryenin yasal molayı bu duraktan sonra vermesi planlandı; yoksa null. */
+    breakAfterSeq: z.number().nullable().optional(),
+    breakDurationS: z.number().nullable().optional(),
   })),
   geometryAvailable: z.boolean(),
 });

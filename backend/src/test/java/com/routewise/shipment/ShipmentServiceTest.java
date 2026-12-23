@@ -31,6 +31,7 @@ class ShipmentServiceTest {
     private AddressRepository addresses;
     private RecipientRepository recipients;
     private OrderNumberGenerator orderNumbers;
+    private TimeWindowService timeWindows;
     private ShipmentService service;
 
     private Address address;
@@ -41,7 +42,8 @@ class ShipmentServiceTest {
         addresses = mock(AddressRepository.class);
         recipients = mock(RecipientRepository.class);
         orderNumbers = mock(OrderNumberGenerator.class);
-        service = new ShipmentService(shipments, addresses, recipients, orderNumbers);
+        timeWindows = mock(TimeWindowService.class);
+        service = new ShipmentService(shipments, addresses, recipients, orderNumbers, timeWindows);
 
         address = mock(Address.class);
         when(address.getRecipientId()).thenReturn(12L);

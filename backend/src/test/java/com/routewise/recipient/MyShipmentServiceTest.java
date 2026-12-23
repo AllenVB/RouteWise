@@ -18,6 +18,7 @@ import com.routewise.optimization.RouteStop;
 import com.routewise.optimization.RouteStopRepository;
 import com.routewise.shipment.Shipment;
 import com.routewise.shipment.ShipmentRepository;
+import com.routewise.shipment.TimeWindowService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +32,9 @@ class MyShipmentServiceTest {
     private final ShipmentRepository shipments = mock(ShipmentRepository.class);
     private final AddressRepository addresses = mock(AddressRepository.class);
     private final RouteStopRepository stops = mock(RouteStopRepository.class);
-    private final MyShipmentService service = new MyShipmentService(recipients, shipments, addresses, stops);
+    private final TimeWindowService timeWindows = mock(TimeWindowService.class);
+    private final MyShipmentService service = new MyShipmentService(recipients, shipments, addresses, stops,
+            timeWindows);
 
     private Shipment mine;
 

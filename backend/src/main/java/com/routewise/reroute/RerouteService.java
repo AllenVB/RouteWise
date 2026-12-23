@@ -33,12 +33,14 @@ import com.routewise.optimization.Algorithm;
 import com.routewise.optimization.Goal;
 import com.routewise.optimization.OptimizationRun;
 import com.routewise.optimization.OptimizationRunRepository;
+import com.routewise.optimization.OptimizationService;
 import com.routewise.optimization.PlannedRoute;
 import com.routewise.optimization.PlannedRouteRepository;
 import com.routewise.optimization.RouteStop;
 import com.routewise.optimization.RouteStopRepository;
+import com.routewise.optimization.ServiceTimeLearner;
+import com.routewise.optimization.StopTiming;
 import com.routewise.optimization.client.OptimizerClient;
-import com.routewise.optimization.client.OptimizerDtos.CostParamsIn;
 import com.routewise.optimization.client.OptimizerDtos.MatrixIn;
 import com.routewise.optimization.client.OptimizerDtos.OptimizeRequest;
 import com.routewise.optimization.client.OptimizerDtos.OptimizeResult;
@@ -114,6 +116,7 @@ public class RerouteService {
     private final RerouteProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ServiceTimeLearner serviceTimes;
 
     public RerouteService(PlannedRouteRepository routes, RouteStopRepository stops,
                           OptimizationRunRepository runs, DeliveryPlanRepository plans,
@@ -123,7 +126,8 @@ public class RerouteService {
                           DepotService depots, DistanceMatrixProvider matrices, OptimizerClient optimizer,
                           NotificationService notifications, RerouteEventRepository events,
                           PostponeSuggestionRepository suggestions, RouteCompletion completion, RerouteProperties props, TransactionTemplate tx,
-                          Clock clock) {
+                          Clock clock, ServiceTimeLearner serviceTimes) {
+        this.serviceTimes = serviceTimes;
         this.routes = routes;
         this.stops = stops;
         this.runs = runs;
@@ -287,16 +291,23 @@ public class RerouteService {
 
     // --- 1. okuma -------------------------------------------------------------
 
-    /** An open stop as the optimizer needs it; plain values, no entity crosses the transaction. */
-    record OpenStop(Long stopId, Long shipmentId, Long nodeId, double demandKg, double serviceS, int priority) {}
+    /**
+     * An open stop as the optimizer needs it; plain values, no entity crosses the transaction.
+     *
+     * @param windowStartS time window in seconds from {@link Snapshot#base()}; may be negative, null = open
+     */
+    record OpenStop(Long stopId, Long shipmentId, Long nodeId, double demandKg, double serviceS, int priority,
+                    Double windowStartS, Double windowEndS) {}
 
     /**
      * @param start  where the courier is: the last visited stop's node, or the depot
      * @param base   when the courier leaves {@code start}: now, or the planned departure if still ahead
      * @param limitS what is left of the workday; null once it is over (finish the round, do not drop it)
+     * @param breakAtS the break, seconds from {@code base}; null if the depot has none or its time has passed
      */
     record Snapshot(Long routeId, LocalDate planDate, long depotNode, long start, Instant base, Double limitS,
-                    Vehicle vehicle, CostParameters price, List<OpenStop> open) {
+                    Vehicle vehicle, CostParameters price, List<OpenStop> open, Double breakAtS,
+                    Double breakDurationS) {
 
         Set<Long> openStopIds() {
             return open.stream().map(OpenStop::stopId).collect(Collectors.toSet());
@@ -313,7 +324,7 @@ public class RerouteService {
         if (plan.getStatus() != PlanStatus.SEVK_EDILDI || !run.isApplied()) {
             return null;
         }
-        Depot depot = depots.primary();
+        Depot depot = depots.byIdOrPrimary(plan.getDepotId());
         List<RouteStop> all = stops.findByRouteIdOrderBySequenceNoAsc(routeId);
         List<RouteStop> open = all.stream().filter(RouteStop::isOpen).toList();
         Map<Long, Shipment> byId = shipments.findAllById(open.stream().map(RouteStop::getShipmentId).toList())
@@ -335,12 +346,17 @@ public class RerouteService {
         long left = Duration.between(base, departure.plus(Duration.ofMinutes(depot.getMaxRouteDurationMin())))
                 .toSeconds();
 
+        Map<Long, Integer> learned = serviceTimes.learned(
+                byId.values().stream().map(Shipment::getAddressId).distinct().toList());
+        LocalDate day = plan.getPlanDate();
         List<OpenStop> openStops = open.stream().map(s -> {
             Shipment sh = byId.get(s.getShipmentId());
             // Durağın sevkteki düğümü esastır; eski kayıtta yoksa adresinkine düşülür.
             Long node = s.getNodeId() != null ? s.getNodeId() : addressNode.get(sh.getAddressId());
             return new OpenStop(s.getId(), sh.getId(), node, sh.getWeightKg().doubleValue(),
-                    sh.getServiceTimeMin() * 60.0, sh.getPriority());
+                    StopTiming.serviceS(sh, learned), sh.getPriority(),
+                    StopTiming.secondsFrom(base, day, sh.getTimeWindowStart(), clock.getZone()),
+                    StopTiming.secondsFrom(base, day, sh.getTimeWindowEnd(), clock.getZone()));
         }).toList();
 
         return new Snapshot(routeId, plan.getPlanDate(), depot.getSnappedNodeId(), start, base,
@@ -349,7 +365,9 @@ public class RerouteService {
                 costs.findFirstByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan.getPlanDate())
                         .orElseThrow(() -> new ApiException(ErrorCode.INTERNAL_ERROR,
                                 "Plan tarihi için tanımlı maliyet parametresi yok.")),
-                openStops);
+                openStops,
+                StopTiming.breakAtS(depot, departure, base),
+                StopTiming.breakDurationS(depot));
     }
 
     // --- 2. hesaplama (transaction dışında) -----------------------------------
@@ -359,9 +377,10 @@ public class RerouteService {
      * @param dropped  shipment id -> why it leaves the route
      * @param keptCost the old order with removed stops skipped; null if even that does not fit the day
      * @param measured what each address-moved stop adds to the rest of the round (cost threshold)
+     * @param breakAfter the break's place in {@code order} (1-based); null = none on the rest of the round
      */
     record Solved(List<StopOut> order, Map<Long, String> dropped, BigDecimal keptCost, BigDecimal newCost,
-                  Integer computationMs, List<Measured> measured) {}
+                  Integer computationMs, List<Measured> measured, Integer breakAfter, int breakDurationS) {}
 
     /** The rest of the round with and without one moved stop, in TL (no priority penalty). */
     record Measured(Long shipmentId, BigDecimal costWithout, BigDecimal costWith) {}
@@ -398,17 +417,20 @@ public class RerouteService {
             for (UnassignedOut u : result.unassigned()) {
                 dropped.put(u.stopId(), u.reason());
             }
-            List<StopOut> order = result.result().routes().stream()
+            RouteOut mine = result.result().routes().stream()
                     .filter(r -> r.vehicleId() == snap.vehicle().getId())
-                    .findFirst().map(RouteOut::stops).orElse(List.of());
+                    .findFirst().orElse(null);
+            List<StopOut> order = mine == null ? List.of() : mine.stops();
             BigDecimal newCost = money(result.result().totalCostTry());
             return new Solved(order, dropped,
                     result.baseline() == null ? null : money(result.baseline().totalCostTry()),
                     newCost,
                     (int) Math.ceil(result.result().computationTimeMs()),
-                    measure(snap, candidates, order, causes, newCost));
+                    measure(snap, candidates, order, causes, newCost),
+                    mine == null ? null : mine.breakAfterSequenceNo(),
+                    mine == null ? 0 : (int) Math.round(mine.breakDurationS()));
         }
-        return new Solved(List.of(), dropped, null, null, null, List.of());
+        return new Solved(List.of(), dropped, null, null, null, List.of(), null, 0);
     }
 
     /**
@@ -454,17 +476,20 @@ public class RerouteService {
                 Algorithm.ROUTEWISE.name(),
                 snap.depotNode(),
                 candidates.stream().map(s -> new StopIn(s.shipmentId(), s.nodeId(), s.demandKg(), s.serviceS(),
-                        s.priority())).toList(),
+                        s.priority(), s.windowStartS(), s.windowEndS())).toList(),
                 List.of(new VehicleIn(v.getId(), v.getCapacityKg().doubleValue(),
                         v.getFuelLPer100km().doubleValue(), v.getFixedCostPerDay().doubleValue())),
                 new MatrixIn(m.nodeIds(), m.distanceM(), m.durationS()),
-                new CostParamsIn(p.getFuelPricePerL().doubleValue(), p.getDriverCostPerHour().doubleValue(),
-                        p.getPriorityPenalty().doubleValue()),
+                OptimizationService.costParams(p),
                 snap.routeId(),     // aynı rota, aynı girdi -> aynı sıra
                 List.of(new WarmRouteIn(v.getId(), candidates.stream().map(OpenStop::shipmentId).toList())),
                 snap.limitS(),
                 snap.start() == snap.depotNode() ? null : snap.start(),
-                Goal.COST.name());
+                Goal.COST.name(),
+                // Yeniden rotalama durak eklemez: sevkte sınıra uyan rota uymaya devam eder.
+                null,
+                snap.breakAtS(),
+                snap.breakDurationS());
     }
 
     // --- 3. yazma (rota kilidi altında) ---------------------------------------
@@ -496,11 +521,20 @@ public class RerouteService {
                         .thenComparing(RouteStop::getSequenceNo)).toList()) {
             s.renumber(++seq);
         }
+        int visited = seq;
+        Map<Long, Integer> serviceOf = snap.open().stream()
+                .collect(Collectors.toMap(OpenStop::shipmentId, o -> (int) Math.round(o.serviceS())));
+        if (snap.breakAtS() != null) {
+            // Mola henüz önde: yeni sırada nereye düştüyse orası. Zamanı geçtiyse eski kayıt kalır.
+            route.scheduleBreak(solved.breakAfter() == null ? null : visited + solved.breakAfter(),
+                    solved.breakDurationS());
+        }
         for (StopOut so : solved.order()) {
             RouteStop s = stopOf.get(so.stopId());
             Instant before = s.getEta();
             Instant eta = snap.base().plusSeconds(Math.round(so.arrivalS()));
             s.reschedule(++seq, meters(so.distanceFromPrevM()), (int) Math.round(so.durationFromPrevS()), eta);
+            s.planService(serviceOf.get(so.stopId()));
             openAfter.add(s);
             if (before != null && Duration.between(before, eta).abs().compareTo(ETA_NOTIFY_THRESHOLD) >= 0) {
                 Shipment sh = byId.get(s.getShipmentId());

@@ -6,8 +6,11 @@ import { Link } from 'react-router';
 import { MapView, type MapMarker } from '../../components/map/MapView';
 import { Badge } from '../../components/ui/Badge';
 import { ApiError } from '../../lib/apiClient';
+import type { Shipment } from '../../types/api';
 import { formatDate, formatNumber, shipmentLabel, todayInDepot } from '../../lib/format';
-import { useDeleteShipment } from '../shipments/api';
+import { presetOf, WINDOW_PRESETS, windowLabel, windowOfPreset, type PresetId } from '../../lib/timeWindow';
+import { depotOf, useDepots } from '../depots/api';
+import { useDeleteShipment, useSetTimeWindow } from '../shipments/api';
 import { useValidatePoint } from '../verification/api';
 import { useCreateOrder, useDayOrders } from './api';
 
@@ -17,6 +20,7 @@ const schema = z.object({
   weightKg: z.number({ error: 'Ağırlık gerekli.' }).gt(0, 'Ağırlık sıfırdan büyük olmalı.').max(1000, 'En fazla 1000 kg.'),
   deliveryDate: z.string().min(1, 'Teslim günü gerekli.'),
   addressNote: z.string().trim().max(200, 'En fazla 200 karakter.'),
+  timeWindow: z.enum(['ANY', 'MORNING', 'NOON', 'EVENING']),
 });
 type Form = z.infer<typeof schema>;
 
@@ -33,13 +37,16 @@ export function OrdersPage() {
   const [saved, setSaved] = useState<string | null>(null);
   const form = useForm<Form>({
     resolver: zodResolver(schema),
-    defaultValues: { customerName: '', phone: '', deliveryDate: today, addressNote: '' },
+    defaultValues: { customerName: '', phone: '', deliveryDate: today, addressNote: '', timeWindow: 'ANY' },
   });
   const day = useWatch({ control: form.control, name: 'deliveryDate' }) || today;
   const check = useValidatePoint(point?.lat ?? null, point?.lon ?? null);
   const create = useCreateOrder();
   const orders = useDayOrders(day);
   const remove = useDeleteShipment();
+  const setWindow = useSetTimeWindow();
+  const depots = useDepots();
+  const depotName = (id: number | null | undefined) => depotOf(id, depots.data ?? [])?.name ?? '—';
   const { errors } = form.formState;
 
   const pointOk = check.data?.acceptable === true;
@@ -48,6 +55,7 @@ export function OrdersPage() {
   function submit(v: Form) {
     if (!point || !pointOk) return;
     setSaved(null);
+    const w = windowOfPreset(v.timeWindow);
     create.mutate(
       {
         customerName: v.customerName,
@@ -56,11 +64,15 @@ export function OrdersPage() {
         deliveryDate: v.deliveryDate,
         location: point,
         addressNote: v.addressNote || undefined,
+        timeWindowStart: w?.start,
+        timeWindowEnd: w?.end,
       },
       {
         onSuccess: (s) => {
-          setSaved(`${s.orderNumber} kaydedildi · ${s.address.text ?? ''}`);
-          form.reset({ customerName: '', phone: '', weightKg: undefined, deliveryDate: v.deliveryDate, addressNote: '' });
+          const to = s.depotId != null && depots.data ? ` · depo: ${depotName(s.depotId)}` : '';
+          setSaved(`${s.orderNumber} kaydedildi${to} · ${s.address.text ?? ''}`);
+          form.reset({ customerName: '', phone: '', weightKg: undefined, deliveryDate: v.deliveryDate, addressNote: '',
+            timeWindow: 'ANY' });
           setPoint(null);
         },
       },
@@ -106,6 +118,12 @@ export function OrdersPage() {
             <input {...form.register('addressNote')} autoComplete="off" />
             {errors.addressNote && <span className="field-error">{errors.addressNote.message}</span>}
           </label>
+          <label>
+            Teslimat saati <span className="muted">(alıcı da sevkten önce değiştirebilir)</span>
+            <select {...form.register('timeWindow')}>
+              {WINDOW_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </label>
 
           <div aria-live="polite">
             {!point && <p className="muted">Teslimat noktası: haritaya tıkla.</p>}
@@ -139,7 +157,7 @@ export function OrdersPage() {
         {orders.data && orders.data.length > 0 && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Sipariş no</th><th>Müşteri</th><th>Adres</th><th>Ağırlık</th><th>Durum</th><th /></tr></thead>
+              <thead><tr><th>Sipariş no</th><th>Müşteri</th><th>Adres</th><th>Ağırlık</th><th>Saat</th><th>Depo</th><th>Durum</th><th /></tr></thead>
               <tbody>
                 {orders.data.map((s) => (
                   <tr key={s.id}>
@@ -147,6 +165,11 @@ export function OrdersPage() {
                     <td>{s.recipient.fullName ?? '—'}</td>
                     <td>{s.address.text ?? '—'}</td>
                     <td className="nowrap">{formatNumber(s.weightKg)} kg</td>
+                    <td className="nowrap">
+                      <WindowCell shipment={s} pending={setWindow.isPending}
+                        onChange={(start, end) => setWindow.mutate({ id: s.id, start, end })} />
+                    </td>
+                    <td className="nowrap">{depotName(s.depotId)}</td>
                     <td><Badge {...shipmentLabel[s.status]} /></td>
                     <td>
                       {s.status === 'BEKLEMEDE' && (
@@ -163,7 +186,30 @@ export function OrdersPage() {
           </div>
         )}
         {remove.error instanceof ApiError && <div role="alert" className="alert danger">{remove.error.message}</div>}
+        {setWindow.error instanceof ApiError && <div role="alert" className="alert danger">{setWindow.error.message}</div>}
       </section>
     </>
+  );
+}
+
+/**
+ * Sevkten önce (beklemede/ertelendi) aralık buradan değiştirilir; sonra yalnızca gösterilir.
+ * Hazır seçeneklere uymayan bir aralık (ör. alıcının eski seçimi) olduğu gibi listelenir.
+ */
+function WindowCell({ shipment: s, pending, onChange }: {
+  shipment: Shipment; pending: boolean; onChange: (start: string | null, end: string | null) => void;
+}) {
+  const label = windowLabel(s.timeWindowStart, s.timeWindowEnd);
+  if (s.status !== 'BEKLEMEDE' && s.status !== 'ERTELENDI') return <>{label ?? '—'}</>;
+  const current = presetOf(s.timeWindowStart, s.timeWindowEnd);
+  return (
+    <select aria-label={`${s.orderNumber} teslimat saati`} value={current ?? 'CUSTOM'} disabled={pending}
+      onChange={(e) => {
+        const w = windowOfPreset(e.target.value as PresetId);
+        onChange(w?.start ?? null, w?.end ?? null);
+      }}>
+      {current === null && <option value="CUSTOM">{label}</option>}
+      {WINDOW_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+    </select>
   );
 }

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { MapView, type LngLat, type MapLine, type MapMarker } from '../../components/map/MapView';
 import { Badge } from '../../components/ui/Badge';
+import { BreakNote, breakAfter, StopWindow } from '../../components/ui/StopWindow';
 import { formatClock, formatDuration, formatKm, stopStatusLabel } from '../../lib/format';
 import { useMyRoute, useRouteChanges, type RouteChanges } from './api';
 import { changeSummary, markChangesSeen, seenChangeId } from './routeChanges';
@@ -67,6 +68,7 @@ export function CourierRoutePage() {
           <span className="muted">Sıradaki durak · {next.sequenceNo}. durak{next.eta ? ` · tahmini ${formatClock(next.eta)}` : ''}</span>
           <b style={{ fontSize: 18 }}>{next.addressText}</b>
           <span>{next.recipientName ?? ''}</span>
+          <StopWindow stop={next} />
         </Link>
       ) : (
         <div className="alert ok" style={{ marginBottom: 16 }}>Bütün duraklar kapandı. Depoya dönebilirsin.</div>
@@ -76,15 +78,19 @@ export function CourierRoutePage() {
         <section className="card" aria-label="Duraklar">
           <ol className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             {r.stops.map((s) => (
-              <li key={s.id}>
-                <Link to={`/kurye/durak/${s.id}`} className="row" style={{ justifyContent: 'space-between', textDecoration: 'none', color: 'inherit' }}>
-                  <span>
-                    <b>{s.sequenceNo}.</b> {s.addressText}
-                    <span className="muted"> {s.eta ? `· ${formatClock(s.eta)}` : ''}</span>
-                  </span>
-                  <Badge {...(stopStatusLabel[s.status] ?? { text: s.status, tone: '' })} />
-                </Link>
-              </li>
+              <Fragment key={s.id}>
+                <li>
+                  <Link to={`/kurye/durak/${s.id}`} className="row" style={{ justifyContent: 'space-between', textDecoration: 'none', color: 'inherit' }}>
+                    <span>
+                      <b>{s.sequenceNo}.</b> {s.addressText}
+                      <span className="muted"> {s.eta ? `· ${formatClock(s.eta)}` : ''}</span>
+                      <StopWindow stop={s} />
+                    </span>
+                    <Badge {...(stopStatusLabel[s.status] ?? { text: s.status, tone: '' })} />
+                  </Link>
+                </li>
+                {breakAfter(r, s.sequenceNo) && <li><BreakNote durationS={r.breakDurationS} /></li>}
+              </Fragment>
             ))}
           </ol>
         </section>

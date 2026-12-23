@@ -31,6 +31,7 @@ def savings(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
     d, demand = problem.dist_rows, problem.demand
     cap_max = max(v.capacity_kg for v in problem.vehicles) + 1e-6
     limit = problem.max_duration_s
+    max_stops = problem.max_stops_per_route
 
     route_of: dict[int, int] = {i: i for i in stops}       # durak -> rota kimliği
     routes: dict[int, list[int]] = {i: [i] for i in stops}
@@ -51,6 +52,8 @@ def savings(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
         if ri == rj or routes[ri][-1] != i or routes[rj][0] != j:
             continue
         if load[ri] + load[rj] > cap_max:
+            continue
+        if max_stops is not None and len(routes[ri]) + len(routes[rj]) > max_stops:
             continue
         if limit is not None and route_duration(problem, routes[ri] + routes[rj]) > limit + 1e-6:
             continue

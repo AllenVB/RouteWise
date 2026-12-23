@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .model import DEPOT, InfeasibleError, Problem, Vehicle
-from .objective import route_objective
+from .objective import route_duration, route_objective
 
 MAX_STOPS = 10
 EPS = 1e-9
@@ -63,6 +63,7 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
         fixed = vehicle.fixed_cost_per_day
         per_wait = c.priority_penalty / 3600.0
 
+    timed = problem.timed
     best_cost = float("inf")
     best_order: list[int] | None = None
     if incumbent is not None and sorted(incumbent) == sorted(stops) and _fits(problem, incumbent):
@@ -77,12 +78,19 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
         nonlocal best_cost, best_order, explored
         explored += 1
         if not left:
-            back_clock = clock + t[prev][DEPOT]
-            if limit is not None and back_clock > limit + 1e-6:
-                return
-            total = (dist + d[prev][DEPOT]) * per_m + fixed + weighted * per_wait
-            # Maliyet modeli yoksa amaç yalnızca mesafedir (route_objective ile aynı).
-            total += back_clock * per_s
+            if timed:
+                # Mola ve aralık cezası sıraya bağlı: yaprakta gerçek değer. Dallardaki
+                # sınır ikisini de saymaz, ikisi de negatif olmadığından alt sınır kalır.
+                if limit is not None and route_duration(problem, order) > limit + 1e-6:
+                    return
+                total = route_objective(problem, vehicle, order)
+            else:
+                back_clock = clock + t[prev][DEPOT]
+                if limit is not None and back_clock > limit + 1e-6:
+                    return
+                total = (dist + d[prev][DEPOT]) * per_m + fixed + weighted * per_wait
+                # Maliyet modeli yoksa amaç yalnızca mesafedir (route_objective ile aynı).
+                total += back_clock * per_s
             if total < best_cost - EPS or best_order is None:
                 best_cost = total
                 best_order = list(order)
@@ -113,10 +121,4 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
 def _fits(problem: Problem, stops: Sequence[int]) -> bool:
     if problem.max_duration_s is None:
         return True
-    t, svc = problem.dur_rows, problem.service
-    clock = 0.0
-    prev = DEPOT
-    for i in stops:
-        clock += t[prev][i] + svc[i]
-        prev = i
-    return clock + t[prev][DEPOT] <= problem.max_duration_s + 1e-6
+    return route_duration(problem, stops) <= problem.max_duration_s + 1e-6

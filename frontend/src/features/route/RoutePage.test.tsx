@@ -8,6 +8,10 @@ import { RoutePage } from './RoutePage';
 
 const DAY = '2026-12-10';
 const plan = { id: 3, date: DAY, status: 'TASLAK', createdAt: '2026-12-09T07:00:00Z' };
+const depot = (id: number, name: string, central: boolean) => ({
+  id, name, addressText: null, lat: 40.35, lon: 27.97, capacityKg: 5000, storedKg: 0, storedCount: 0, occupancyPct: 0,
+  central, vehicles: [{ id, plate: `10 ABC 00${id}`, capacityKg: 1000 }],
+});
 const page = (content: unknown[]) => ({ content, page: 0, size: 200, totalElements: content.length, totalPages: 1 });
 const orders = [1, 2].map((id) => ({
   id, orderNumber: `BND-2026-0000${id}`, recipient: { id, fullName: `Müşteri ${id}` },
@@ -63,6 +67,8 @@ describe('RoutePage', () => {
     saved = [];
     bodies = [];
     server.use(
+      http.get('/api/v1/depots', () => HttpResponse.json([depot(1, 'Merkez Depo', true)])),
+      http.get('/api/v1/plans/goal-policy', () => HttpResponse.json({ economyBelow: 5, fastAbove: 10 })),
       http.get('/api/v1/shipments', () => HttpResponse.json(page(orders))),
       http.get('/api/v1/plans', () => (opened ? HttpResponse.json(plan)
         : HttpResponse.json(apiError('NOT_FOUND', 'Bu günün planı bulunamadı.'), { status: 404 }))),
@@ -110,36 +116,73 @@ describe('RoutePage', () => {
     expect(screen.getByText(/En düşük maliyet RouteWise'ın/)).toHaveTextContent('3 yöntemin hepsinden');
     expect(screen.getByText('rastgele rotaya göre tasarruf')).toBeInTheDocument();
     expect(screen.getByLabelText('Durak sırası')).toHaveTextContent('Adres 1Adres 2');
-    // Hedef yalnızca RouteWise'a gider; varsayılan maliyet + süre birlikte (dengeli).
-    expect(bodies.slice(1)).toEqual([{ algorithm: 'GREEDY_NN' }, { algorithm: 'SAVINGS' }, { algorithm: 'ROUTEWISE', goal: 'BALANCED' }]);
+    // Hedef yalnızca RouteWise'a gider; sunucu günün kargo sayısına göre seçer.
+    expect(bodies.slice(1)).toEqual([{ algorithm: 'GREEDY_NN' }, { algorithm: 'SAVINGS' }, { algorithm: 'ROUTEWISE', goal: 'AUTO' }]);
   });
 
-  it('should send the time goal when only time is ticked and say when it is the fastest', async () => {
-    opened = true;
-    saved = [summary(RESULTS.NAIVE!, true)];
+  it('should route each depot separately with only the orders sent to it', async () => {
+    const planDepots: (string | null)[] = [];
+    const opens: unknown[] = [];
+    server.use(
+      http.get('/api/v1/depots', () => HttpResponse.json([depot(1, 'Merkez Depo', true), depot(2, 'Doğu Depo', false)])),
+      // Eski kayıt (depo yok) merkezde sayılır; ikinci sipariş doğu deposuna yönlendirilmiş.
+      http.get('/api/v1/shipments', () => HttpResponse.json(page([orders[0], { ...orders[1]!, depotId: 2 }]))),
+      http.get('/api/v1/plans', ({ request }) => {
+        planDepots.push(new URL(request.url).searchParams.get('depotId'));
+        return HttpResponse.json(apiError('NOT_FOUND', 'Bu günün planı bulunamadı.'), { status: 404 });
+      }),
+      http.post('/api/v1/plans', async ({ request }) => {
+        opens.push(await request.json());
+        return HttpResponse.json({ ...plan, depotId: 2 }, { status: 201 });
+      }),
+    );
     const user = userEvent.setup();
     renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
 
-    await user.click(await screen.findByRole('checkbox', { name: /Maliyet/ }));
-    expect(screen.getByRole('checkbox', { name: /Süre/ })).toBeDisabled();   // en az biri seçili kalır
+    const tabs = await screen.findByRole('group', { name: 'Depo' });
+    expect(await within(tabs).findByRole('button', { name: 'Merkez Depo 1' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(tabs).getByRole('button', { name: 'Doğu Depo 1' }));
+
+    expect(await screen.findByText(/Doğu Depo/, { selector: 'p' })).toHaveTextContent('1 sipariş');
+    expect(planDepots).toContain('2');
+    await user.click(screen.getByRole('button', { name: '1. Rota oluştur' }));
+    await screen.findByText('Rastgele rota (geliş sırası)');
+    expect(opens).toEqual([{ date: DAY, depotId: 2 }]);
+  });
+
+  it.each([
+    [2, 'En tasarruflu', 'Az kargo'],
+    [7, 'Fiyat / performans', 'Orta yoğunluk'],
+    [14, 'En hızlı', 'gününde dağıtmak'],
+])('should show the strategy for %i orders from the server thresholds', async (count, title, why) => {
+    const many = Array.from({ length: count }, (_, i) => ({ ...orders[0]!, id: 100 + i, orderNumber: `BND-${i}` }));
+    server.use(http.get('/api/v1/shipments', () => HttpResponse.json(page(many))));
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    const box = await screen.findByLabelText('Günün stratejisi');
+    expect(box).toHaveTextContent(title);
+    expect(box).toHaveTextContent(why);
+    expect(box).toHaveTextContent('Kargo sayısı < 5: en tasarruflu');
+  });
+
+  it('should show the goal the server actually used after optimizing', async () => {
+    opened = true;
+    saved = [summary(RESULTS.NAIVE!, true)];
+    server.use(http.post('/api/v1/plans/3/optimize', async ({ request }) => {
+      const body = (await request.json()) as { algorithm: string };
+      bodies.push(body);
+      const r = RESULTS[body.algorithm]!;
+      saved = [summary(r, true), ...saved.map((x) => ({ ...x, isApplied: false }))];
+      return HttpResponse.json({ ...r, goal: body.algorithm === 'ROUTEWISE' ? 'TIME' : null });
+    }));
+    const user = userEvent.setup();
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+    expect(await screen.findByLabelText('Günün stratejisi')).toHaveTextContent('En tasarruflu');   // 2 sipariş
+
     await user.click(screen.getByRole('button', { name: '2. Optimize et' }));
 
     await screen.findByRole('table', { name: 'Süre tablosu' });
-    expect(bodies.at(-1)).toEqual({ algorithm: 'ROUTEWISE', goal: 'TIME' });
-    expect(screen.getByText(/En kısa süre RouteWise'ın/)).toHaveTextContent('3 yöntemin hepsinden');
-  });
-
-  it('should send the cost goal when only cost is ticked', async () => {
-    opened = true;
-    saved = [summary(RESULTS.NAIVE!, true)];
-    const user = userEvent.setup();
-    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
-
-    await user.click(await screen.findByRole('checkbox', { name: /Süre/ }));
-    await user.click(screen.getByRole('button', { name: '2. Optimize et' }));
-
-    await screen.findByRole('table', { name: 'Maliyet tablosu' });
-    expect(bodies.at(-1)).toEqual({ algorithm: 'ROUTEWISE', goal: 'COST' });
+    expect(screen.getByLabelText('Günün stratejisi')).toHaveTextContent('En hızlı');
   });
 
   it('should credit the balanced result when RouteWise trades a little time for a bigger cost cut', async () => {
@@ -167,6 +210,20 @@ describe('RoutePage', () => {
     expect(screen.getByText(/En düşük maliyet RouteWise'ın/)).toBeInTheDocument();
   });
 
+  it('should credit RouteWise for the earliest finish when its total time is longer', async () => {
+    opened = true;
+    // En hızlı hedef: iş araçlara bölünür — toplam süre uzar, gün erken biter.
+    saved = [
+      { ...summary({ ...RESULTS.ROUTEWISE!, totalDurationS: 6000 }, true), makespanS: 1500 },
+      { ...summary({ ...RESULTS.SAVINGS!, totalDurationS: 5100 }, false), makespanS: 5100 },
+    ];
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    const times = await screen.findByRole('table', { name: 'Süre tablosu' });
+    expect(within(times).getByText('Clarke-Wright').closest('tr')).toHaveTextContent('1 sa 25 dk');
+    expect(screen.getByText(/Gün en erken RouteWise'la biter: son araç 25 dk sonra dönüyor/)).toBeInTheDocument();
+  });
+
   it('should show the saved comparison after a reload', async () => {
     opened = true;
     saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => summary(RESULTS[a]!, i === 0));
@@ -190,7 +247,7 @@ describe('RoutePage', () => {
     server.use(http.get('/api/v1/shipments', () => HttpResponse.json(page([]))));
     renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
 
-    expect(await screen.findByText(/Bu gün için sipariş yok/)).toBeInTheDocument();
+    expect(await screen.findByText(/Bu gün bu depoya yönlendirilmiş sipariş yok/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '1. Rota oluştur' })).toBeDisabled();
   });
 

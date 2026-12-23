@@ -1,27 +1,53 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { authStore } from '../../lib/authStore';
 import { renderAt } from '../../test/render';
 import { apiError, server } from '../../test/server';
 import { LoginPage } from './LoginPage';
 
-function renderLogin() {
+function renderLogin(url = '/giris') {
   return renderAt('/giris', <LoginPage />, [
     { path: '/firma/siparisler', text: 'firma ana sayfası' },
     { path: '/alici/kargolar', text: 'alıcı ana sayfası' },
-  ]);
+  ], url);
 }
 
 async function fill(email: string, password: string) {
   const user = userEvent.setup();
-  if (email) await user.type(screen.getByLabelText('E-posta'), email);
+  if (email) await user.type(await screen.findByLabelText('E-posta'), email);
   if (password) await user.type(screen.getByLabelText('Parola'), password);
   await user.click(screen.getByRole('button', { name: 'Giriş yap' }));
 }
 
 describe('LoginPage', () => {
+  // Varsayılan: sunucu şifresiz girişe izin vermiyor (gerçek kurulum) — form görünür.
+  beforeEach(() => {
+    server.use(http.post('/api/v1/auth/demo', () =>
+      HttpResponse.json(apiError('NOT_FOUND', 'Demo girişi bulunamadı.'), { status: 404 })));
+  });
+
+  it('should open straight into the company account when the server allows the demo login', async () => {
+    server.use(http.post('/api/v1/auth/demo', () => HttpResponse.json({
+      accessToken: 'a', refreshToken: 'r', expiresInSeconds: 900, role: 'COMPANY', displayName: 'Firma',
+    })));
+    renderLogin();
+
+    expect(await screen.findByText('firma ana sayfası')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Parola')).not.toBeInTheDocument();
+    expect(authStore.get()).toMatchObject({ role: 'COMPANY' });
+  });
+
+  it('should show the form without trying the demo login after a sign-out', async () => {
+    let tried = false;
+    server.use(http.post('/api/v1/auth/demo', () => { tried = true; return HttpResponse.json({}); }));
+    renderLogin('/giris?hesap');
+
+    expect(await screen.findByLabelText('Parola')).toBeInTheDocument();
+    expect(tried).toBe(false);
+  });
+
   it('should sign in and route each role to its own home', async () => {
     server.use(http.post('/api/v1/auth/login', () => HttpResponse.json({
       accessToken: 'a', refreshToken: 'r', expiresInSeconds: 900, role: 'RECIPIENT', displayName: 'Elif Demir',

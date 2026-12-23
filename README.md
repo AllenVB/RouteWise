@@ -32,11 +32,24 @@ değerler yönlendirir:
 
 ### Çözülen problem
 
-**CVRP + maksimum rota süresi** — tek depo, kapasiteli araç filosu, çalışma günü
-sınırı; üstüne dağıtım sırasında **dinamik yeniden rotalama**.
+**CVRP + maksimum rota süresi** — kapasiteli araç filosu, çalışma günü sınırı; üstüne
+dağıtım sırasında **dinamik yeniden rotalama**.
 
-Müşteri bazlı zaman penceresi (VRPTW) kapsam dışıdır: "tüm teslimatlar gün içinde
-bitsin" rota başına tek bir süre üst sınırıdır.
+**Üç dağıtım merkezi.** Sipariş girildiği anda fiyat/performans olarak en uygun ve yeri olan
+depoya yönlendirilir ve orada depolanır: her depo için depo → adres → depo yolunun maliyeti
+(o deponun araçlarının yakıtı + sürücü) ve süresi hesaplanır, ikisi en iyi depoya göre eşit
+ağırlıkla tartılır; dolu depo atlanır. Her depo kendi siparişlerini kendi araçlarıyla,
+kendi günlük planında dağıtır (`/firma/depolar`, Rota sayfasında depo seçimi).
+
+**Otomatik strateji.** RouteWise'ın hedefi günün (deponun) kargo sayısından seçilir
+(`routewise.goal-policy`): 5'in altı en düşük maliyet, 10'un üstü en hızlı (kargolar
+gününde dağıtılsın: son dönen aracın süresi en kısa), arası fiyat/performans (dengeli).
+
+Müşteri zaman penceresi **esnektir**: firma ya da alıcı sabah/öğle/akşam seçer, pencere
+dışı varış amaç fonksiyonuna TL/saat ceza yazar (sert pencere/VRPTW yok). Depo başına kurye
+başına durak sınırı ve İş Kanunu md. 68 molası, rotalar arası iş yükü farkına ceza ve adres
+bazında öğrenilen teslim süresi de planlamaya girer; "Plan ve gerçek" ekranı ETA'ların
+ne kadar tuttuğunu gösterir.
 
 ### Algoritma
 

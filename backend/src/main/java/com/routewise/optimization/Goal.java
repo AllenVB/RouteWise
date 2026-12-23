@@ -13,5 +13,10 @@ public enum Goal {
      * Both at once: cost and time as percentages of the rivals' best, summed. A little
      * more time is accepted when it buys a bigger cost cut, and the other way round.
      */
-    BALANCED
+    BALANCED,
+    /**
+     * Chosen by the day's shipment count ({@link GoalPolicyProperties}): many shipments
+     * favour time, few favour cost, in between balanced. Never sent to the optimizer.
+     */
+    AUTO
 }

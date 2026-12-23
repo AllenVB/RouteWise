@@ -34,6 +34,10 @@ public final class OptimizerDtos {
      *                   courier's last closed stop) and still return to the depot;
      *                   null = the depot. arrivalS and maxRouteDurationS count from it
      * @param goal       ROUTEWISE only: COST or TIME
+     * @param maxStopsPerRoute fair workload: at most this many stops per courier (hard); null = no cap
+     * @param breakAtS   statutory break (İş Kanunu md. 68) after the first stop finishing at or after
+     *                   this many seconds from departure; null = no break
+     * @param breakDurationS length of that break; unpaid, but counts towards the workday and ETAs
      */
     public record OptimizeRequest(
             String algorithm,
@@ -46,14 +50,47 @@ public final class OptimizerDtos {
             List<WarmRouteIn> warmStart,
             Double maxRouteDurationS,
             Long startNodeId,
-            String goal) {}
+            String goal,
+            Integer maxStopsPerRoute,
+            Double breakAtS,
+            Double breakDurationS) {
 
-    /** {@code id} is the shipment id; it comes back unchanged as {@code stopId}. */
-    public record StopIn(long id, long nodeId, double demandKg, double serviceTimeS, int priority) {}
+        /** No stop cap, no break. */
+        public OptimizeRequest(String algorithm, long depotNodeId, List<StopIn> stops, List<VehicleIn> vehicles,
+                               MatrixIn matrix, CostParamsIn costParams, Long randomSeed,
+                               List<WarmRouteIn> warmStart, Double maxRouteDurationS, Long startNodeId,
+                               String goal) {
+            this(algorithm, depotNodeId, stops, vehicles, matrix, costParams, randomSeed, warmStart,
+                    maxRouteDurationS, startNodeId, goal, null, null, null);
+        }
+    }
+
+    /**
+     * {@code id} is the shipment id; it comes back unchanged as {@code stopId}.
+     *
+     * @param windowStartS soft time window in seconds from departure (may be negative on the road); null = open
+     */
+    public record StopIn(long id, long nodeId, double demandKg, double serviceTimeS, int priority,
+                         Double windowStartS, Double windowEndS) {
+
+        public StopIn(long id, long nodeId, double demandKg, double serviceTimeS, int priority) {
+            this(id, nodeId, demandKg, serviceTimeS, priority, null, null);
+        }
+    }
 
     public record VehicleIn(long id, double capacityKg, double fuelLPer100km, double fixedCostPerDay) {}
 
-    public record CostParamsIn(double fuelPricePerL, double driverCostPerHour, double priorityPenalty) {}
+    /**
+     * @param timeWindowPenalty TL per hour outside a time window
+     * @param fairnessPenalty   TL per hour between the longest and the shortest courier shift
+     */
+    public record CostParamsIn(double fuelPricePerL, double driverCostPerHour, double priorityPenalty,
+                               double timeWindowPenalty, double fairnessPenalty) {
+
+        public CostParamsIn(double fuelPricePerL, double driverCostPerHour, double priorityPenalty) {
+            this(fuelPricePerL, driverCostPerHour, priorityPenalty, 0, 0);
+        }
+    }
 
     public record WarmRouteIn(long vehicleId, List<Long> stopIds) {}
 
@@ -74,7 +111,9 @@ public final class OptimizerDtos {
     /**
      * @param totalCostTry    real money: fuel + driver + vehicle fixed cost
      * @param priorityPenalty objective term, not money
-     * @param objective       what the algorithm minimised: cost + penalty
+     * @param objective       what the algorithm minimised: cost + penalties
+     * @param windowViolations stops reached outside their time window
+     * @param workloadSpreadS longest minus shortest shift among the vehicles that leave the depot
      */
     public record SolutionOut(
             String algorithm,
@@ -86,8 +125,24 @@ public final class OptimizerDtos {
             double totalFuelL,
             Double totalCostTry,
             Double priorityPenalty,
-            double objective) {}
+            double objective,
+            Double timeWindowPenalty,
+            Double fairnessPenalty,
+            int windowViolations,
+            double workloadSpreadS) {
 
+        public SolutionOut(String algorithm, List<RouteOut> routes, double totalDistanceM, double totalDurationS,
+                           int vehicleCount, double computationTimeMs, double totalFuelL, Double totalCostTry,
+                           Double priorityPenalty, double objective) {
+            this(algorithm, routes, totalDistanceM, totalDurationS, vehicleCount, computationTimeMs, totalFuelL,
+                    totalCostTry, priorityPenalty, objective, null, null, 0, 0);
+        }
+    }
+
+    /**
+     * @param totalDurationS       travel + service + break
+     * @param breakAfterSequenceNo the stop after which the break is taken; null = no break
+     */
     public record RouteOut(
             long vehicleId,
             List<StopOut> stops,
@@ -99,15 +154,33 @@ public final class OptimizerDtos {
             double totalDurationS,
             double totalLoadKg,
             double fuelL,
-            Double costTry) {}
+            Double costTry,
+            Integer breakAfterSequenceNo,
+            double breakDurationS) {
 
+        public RouteOut(long vehicleId, List<StopOut> stops, double returnDistanceM, double returnDurationS,
+                        double totalDistanceM, double travelTimeS, double serviceTimeS, double totalDurationS,
+                        double totalLoadKg, double fuelL, Double costTry) {
+            this(vehicleId, stops, returnDistanceM, returnDurationS, totalDistanceM, travelTimeS, serviceTimeS,
+                    totalDurationS, totalLoadKg, fuelL, costTry, null, 0);
+        }
+    }
+
+    /** @param windowOffsetS negative early, positive late, 0 inside the time window; null = no window */
     public record StopOut(
             long stopId,
             long nodeId,
             int sequenceNo,
             double arrivalS,
             double distanceFromPrevM,
-            double durationFromPrevS) {}
+            double durationFromPrevS,
+            Double windowOffsetS) {
+
+        public StopOut(long stopId, long nodeId, int sequenceNo, double arrivalS, double distanceFromPrevM,
+                       double durationFromPrevS) {
+            this(stopId, nodeId, sequenceNo, arrivalS, distanceFromPrevM, durationFromPrevS, null);
+        }
+    }
 
     public record UnassignedOut(long stopId, String reason) {}
 

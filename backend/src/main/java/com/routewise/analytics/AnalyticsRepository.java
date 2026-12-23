@@ -2,6 +2,7 @@ package com.routewise.analytics;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +98,65 @@ public class AnalyticsRepository {
             out.computeIfAbsent((String) r[0], k -> new java.util.ArrayList<>()).add(num(r[1]));
         }
         return out;
+    }
+
+    /**
+     * A delivered stop of a dispatched plan with its plan and its reality.
+     *
+     * @param plannedServiceS what the plan counted at the door; null on stops planned before it was stored
+     */
+    public record ClosedStop(Instant eta, Instant closedAt, Integer plannedServiceS, int serviceTimeMin,
+                             Integer observedServiceS, Long courierId, String courierName,
+                             LocalTime windowStart, LocalTime windowEnd) {}
+
+    /** Delivered stops on applied runs of dispatched plans dated in {@code [from, to]}, in closing order. */
+    @SuppressWarnings("unchecked")
+    public List<ClosedStop> deliveredStops(LocalDate from, LocalDate to) {
+        List<Object[]> rows = em.createNativeQuery("""
+                SELECT s.eta, s.actual_arrival, s.planned_service_s, sh.service_time_min, s.observed_service_s,
+                       rt.courier_id, u.full_name, sh.time_window_start, sh.time_window_end
+                FROM route_stops s
+                JOIN routes rt ON rt.id = s.route_id
+                JOIN optimization_runs run ON run.id = rt.run_id AND run.is_applied
+                JOIN delivery_plans p ON p.id = run.plan_id
+                JOIN shipments sh ON sh.id = s.shipment_id
+                LEFT JOIN couriers c ON c.id = rt.courier_id
+                LEFT JOIN users u ON u.id = c.user_id
+                WHERE p.status IN ('SEVK_EDILDI', 'TAMAMLANDI')
+                  AND p.plan_date BETWEEN :from AND :to
+                  AND s.status = 'TESLIM_EDILDI'
+                  AND s.eta IS NOT NULL AND s.actual_arrival IS NOT NULL
+                ORDER BY s.actual_arrival, s.id
+                """)
+                .setParameter("from", from)
+                .setParameter("to", to)
+                .getResultList();
+        return rows.stream().map(r -> new ClosedStop(toInstant(r[0]), toInstant(r[1]), toInt(r[2]),
+                ((Number) r[3]).intValue(), toInt(r[4]), r[5] == null ? null : ((Number) r[5]).longValue(),
+                (String) r[6], toTime(r[7]), toTime(r[8]))).toList();
+    }
+
+    private static Integer toInt(Object o) {
+        return o == null ? null : ((Number) o).intValue();
+    }
+
+    private static Instant toInstant(Object o) {
+        return switch (o) {
+            case null -> null;
+            case Instant i -> i;
+            case java.time.OffsetDateTime odt -> odt.toInstant();
+            case java.sql.Timestamp ts -> ts.toInstant();
+            default -> throw new IllegalStateException("beklenmeyen zaman tipi: " + o.getClass());
+        };
+    }
+
+    private static LocalTime toTime(Object o) {
+        return switch (o) {
+            case null -> null;
+            case LocalTime t -> t;
+            case java.sql.Time t -> t.toLocalTime();
+            default -> throw new IllegalStateException("beklenmeyen saat tipi: " + o.getClass());
+        };
     }
 
     private static double num(Object o) {

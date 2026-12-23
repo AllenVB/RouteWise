@@ -2,6 +2,7 @@ package com.routewise.optimization;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 
 public final class RunDtos {
@@ -18,7 +19,8 @@ public final class RunDtos {
      *                           returned either way
      * @param warmStartFromRunId ROUTEWISE only; continue from that run of the same plan
      *                           so only routes that receive new stops change
-     * @param goal               ROUTEWISE only; what to minimise, default COST
+     * @param goal               ROUTEWISE only; what to minimise, default COST; AUTO picks
+     *                           it from the day's shipment count
      */
     public record OptimizeRequest(Algorithm algorithm, Long vehicleId, Long randomSeed,
                                   Long warmStartFromRunId, Goal goal) {
@@ -54,7 +56,11 @@ public final class RunDtos {
             BigDecimal savingsPct,
             BigDecimal distanceSavingsPct,
             List<RouteSummary> routes,
-            List<ExcludedShipment> excluded) {}
+            List<ExcludedShipment> excluded,
+            Goal goal) {}
+
+    /** The thresholds behind {@link Goal#AUTO}, for showing the rule to the user. */
+    public record GoalPolicy(int economyBelow, int fastAbove) {}
 
     public record BaselineSummary(
             Long runId,
@@ -75,6 +81,7 @@ public final class RunDtos {
      */
     public record ExcludedShipment(Long shipmentId, String orderNumber, String reason) {}
 
+    /** @param makespanS when the day ends: the longest route (last vehicle back), seconds; null without routes */
     public record RunSummary(
             Long runId,
             Long planId,
@@ -88,7 +95,8 @@ public final class RunDtos {
             Short vehicleCount,
             Integer computationTimeMs,
             Long randomSeed,
-            Instant createdAt) {}
+            Instant createdAt,
+            Integer makespanS) {}
 
     /**
      * {@code geometryAvailable=false} means the optimizer could not be reached for
@@ -112,7 +120,10 @@ public final class RunDtos {
             BigDecimal totalFuelL,
             BigDecimal totalCostTry,
             List<StopDetail> stops,
-            LineString geometry) {}
+            LineString geometry,
+            /** The stop after which the courier takes the statutory break; null = no break. */
+            Integer breakAfterSeq,
+            Integer breakDurationS) {}
 
     public record StopDetail(
             Long id,
@@ -129,7 +140,11 @@ public final class RunDtos {
             String recipientName,
             String recipientPhone,
             Instant actualArrival,
-            String failureReason) {}
+            String failureReason,
+            LocalTime timeWindowStart,
+            LocalTime timeWindowEnd,
+            /** Planned arrival against the window in minutes: negative early, positive late, 0 inside. */
+            Integer windowOffsetMin) {}
 
     /** GeoJSON geometry — MapLibre draws it as is. Coordinates are {@code [lon, lat]}. */
     public record LineString(String type, List<double[]> coordinates) {

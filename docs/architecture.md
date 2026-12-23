@@ -7,20 +7,28 @@
 **Kapsam: Bandırma içi kargo dağıtımı, tek dağıtım merkezi.**
 
 Çözülen problem: **CVRP + maksimum rota süresi** (Capacitated Vehicle Routing Problem,
-tek depo, çalışma günü süre sınırı ile), **dağıtım sırasında dinamik yeniden rotalama** ile.
+çalışma günü süre sınırı ile; her depo kendi planını çözer), **dağıtım sırasında dinamik yeniden rotalama** ile.
 
 | Boyut | Modelleme |
 |---|---|
-| Dağıtım merkezi | **tek** depo — kargo şirketinin Bandırma şubesi |
+| Dağıtım merkezi | **üç** depo (merkez, batı, doğu); sipariş girilirken fiyat/performans olarak en uygun ve yeri olan depoya atanır (`DepotAssigner`), o deponun araçlarıyla dağıtılır; depo bilgisi olmayan eski kargolar merkezdedir |
+| Depo kapasitesi | depoda bekleyen kargo (kg) kapasiteyi aşamaz; dolu depo yeni sipariş almaz |
+| RouteWise hedefi | `AUTO`: kargo sayısı < 5 maliyet, > 10 süre, arası dengeli (`routewise.goal-policy`) |
 | Araç kapasitesi | **sert kısıt** |
 | Çalışma günü süresi | **sert kısıt** (maksimum rota süresi) |
 | Teslimat önceliği | amaç fonksiyonunda ceza katsayısı |
 | Yakıt + sürücü maliyeti | amaç fonksiyonunda |
-| Müşteri bazlı zaman penceresi | **kapsam dışı** |
+| Müşteri bazlı zaman penceresi | **esnek** (soft): pencere dışı varış × TL/saat ceza amaç fonksiyonunda; sert pencere ve bekleme yok |
+| Kurye başına durak sınırı | **sert kısıt**, depo başına (varsayılan sınırsız) |
+| Yasal mola (İş Kanunu md. 68) | çalışma gününün ortasından sonraki ilk teslimin ardından; süreye, ETA'ya ve çalışma günü kontrolüne girer, sürücü ücretine girmez |
+| Adil iş yükü | rotalar arası vardiya süresi farkı (en uzun − en kısa) × TL/saat ceza |
+| Teslim süresi | adres bazında öğrenilir: son 10 ölçümün medyanı (en az 2 ölçüm, 1–30 dk) |
 
-"Tüm teslimatlar gün içinde bitsin" rota başına tek bir süre üst sınırıdır; müşteri bazlı
-zaman penceresi (VRPTW) değildir. İkincisi her teslimat için ayrı olurluluk kontrolü,
-varış saati yayılımı ve bekleme süresi hesabı gerektirir ve problem sınıfını değiştirir.
+"Tüm teslimatlar gün içinde bitsin" rota başına tek bir süre üst sınırıdır. Müşteri zaman
+penceresi bilinçli olarak **esnektir**: sert pencere (VRPTW) her teslimat için ayrı olurluluk,
+bekleme süresi ve problem sınıfı değişikliği getirir; esnek pencerede rota her zaman kurulur,
+pencereye uymamanın bedeli amaç fonksiyonunda tartılır. Pencereler sabah/öğle/akşam
+gibi geniş aralıklardır (en az 1 saat).
 
 ## 2. Roller ve Yetkilendirme
 
@@ -261,10 +269,10 @@ Hazır çözücü (OR-Tools vb.) kullanılmaz.
 | Hedef | maliyet (varsayılan), süre ya da ikisi birlikte (rakiplerin en iyisine göre yüzde, eşit ağırlık) |
 | Olurluluk | her hamlede kapasite ve maksimum rota süresi kontrol edilir |
 
-Zaman penceresi kapsam dışı olduğu için savings ve 2-opt geçerlidir: simetrik matriste
-segment ters çevirme toplam mesafeyi azaltıyorsa süreyi de azaltır, dolayısıyla süre kısıtı
-basit bir toplam kontrolüyle korunur. (VRPTW'de 2-opt varış saatlerini kaydırdığı için
-kullanılamazdı.)
+Pencereler esnek olduğu için savings ve 2-opt geçerli kalır: hamle hiçbir zaman olurluluğu
+pencere yüzünden bozmaz. Pencere ya da mola tanımlıysa yerel arama değişen rotayı baştan
+yürüyerek varış saatlerini, molayı ve pencere cezasını yeniden hesaplar (pencere yokken
+eski hızlı yol kullanılır).
 
 ## 9. Amaç Fonksiyonu
 

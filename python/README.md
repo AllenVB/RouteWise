@@ -59,8 +59,22 @@ Faz 3 alanları (hepsi isteğe bağlı; verilmezse Faz 2 davranışı):
 | `warmStart` | `[{vehicleId, stopIds}]` önceki uygulanan koşu; yalnızca etkilenen rotalar değişir |
 | `startNodeId` | Yolda yeniden rotalama: araçlar bu düğümden (kuryenin son kapattığı durak) çıkar, depoya döner. `arrivalS` ve `maxRouteDurationS` buradan çıkışa göredir. Boşsa depo. Uygulama: problem matrisinde 0 indeksinin satırı bu düğümden, sütunu depodan okunur; algoritmalar değişmez |
 
-Yanıtta `totalCostTry` gerçek paradır (yakıt + sürücü + sabit); `priorityPenalty` amaçtaki
-ceza terimidir, para değildir; `objective` ikisinin toplamıdır.
+Kurye iş yükü ve esnek zaman aralığı alanları (hepsi isteğe bağlı; verilmezse eski davranış):
+
+| İstek alanı | Anlamı |
+|---|---|
+| `stops[].windowStartS`, `windowEndS` | Esnek zaman aralığı, rotanın çıkışından saniye (yolda yeniden rotalamada negatif olabilir). Dışında varmak **olursuz değildir**: dışarıda kalınan her saat `costParams.timeWindowPenalty` TL ceza yazar. Bekleme yoktur; erken varış da cezalıdır |
+| `costParams.fairnessPenalty` | TL / saat: yola çıkan kuryelerin en uzun ve en kısa vardiyası arasındaki fark. Rota toplamına ayrışmaz; yerel arama her hamlede yeniden kurar |
+| `maxStopsPerRoute` | Bir kuryenin en fazla durak sayısı — **sert kısıt**. Filonun taşıyabileceğinden fazla durak 409 döner |
+| `breakAtS`, `breakDurationS` | Mola (İş Kanunu md. 68): teslim bitişi `breakAtS`'e ulaşan ilk duraktan sonra `breakDurationS` mola. Rota süresine, ETA'lara ve çalışma günü sınırına eklenir; sürücü ücretine eklenmez (ara dinlenme çalışma süresinden sayılmaz). Rota molaya kalmadan biterse mola yoktur |
+
+Yanıtta durak başına `windowOffsetS` (negatif erken, pozitif geç, 0 içinde, aralık yoksa null),
+rota başına `breakAfterSequenceNo` ve `breakDurationS`, çözüm başına `timeWindowPenalty`,
+`fairnessPenalty`, `windowViolations` ve `workloadSpreadS` döner.
+
+Yanıtta `totalCostTry` gerçek paradır (yakıt + sürücü + sabit); `priorityPenalty`,
+`timeWindowPenalty` ve `fairnessPenalty` amaçtaki ceza terimleridir, para değildir;
+`objective` hepsinin toplamıdır.
 
 Depoyla gidiş-dönüş yolu olmayan duraklar hata değildir: `unassigned` listesinde
 `UNREACHABLE` sebebiyle döner, rotaya ve baseline'a girmez. Baseline her koşuda optimize

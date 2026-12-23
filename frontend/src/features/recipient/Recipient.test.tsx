@@ -51,6 +51,60 @@ describe('recipient screens', () => {
       expect(screen.getByText('Teslim edilemedi; yeniden planlanacak')).toBeInTheDocument();
     });
 
+    describe('delivery window (Teslimat saatim)', () => {
+      it('should save the chosen window before dispatch', async () => {
+        let sent: unknown;
+        server.use(
+          http.get('/api/v1/me/shipments/51', () => HttpResponse.json(shipment({
+            status: 'BEKLEMEDE', eta: null, stopStatus: null, timeWindowEditable: true,
+          }))),
+          http.put('/api/v1/me/shipments/51/time-window', async ({ request }) => {
+            sent = await request.json();
+            return HttpResponse.json(shipment({
+              status: 'BEKLEMEDE', eta: null, stopStatus: null, timeWindowEditable: true,
+              timeWindowStart: '12:00', timeWindowEnd: '15:00',
+            }));
+          }),
+        );
+        const user = userEvent.setup();
+        renderAt('/alici/kargolar/:id', <MyShipmentDetailPage />, [], '/alici/kargolar/51');
+
+        const select = await screen.findByLabelText('Teslimat saatim');
+        expect(select).toHaveValue('ANY');
+        await user.selectOptions(select, 'Öğle 12–15');
+
+        expect(await screen.findByText('Tercihiniz kaydedildi.')).toBeInTheDocument();
+        expect(sent).toEqual({ start: '12:00', end: '15:00' });
+        expect(screen.getByLabelText('Teslimat saatim')).toHaveValue('NOON');
+      });
+
+      it('should only show the window once the shipment is with a courier', async () => {
+        server.use(http.get('/api/v1/me/shipments/51', () => HttpResponse.json(shipment({
+          timeWindowEditable: false, timeWindowStart: '09:00:00', timeWindowEnd: '12:00:00',
+        }))));
+        renderAt('/alici/kargolar/:id', <MyShipmentDetailPage />, [], '/alici/kargolar/51');
+
+        expect(await screen.findByText('09:00–12:00')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Teslimat saatim')).not.toBeInTheDocument();
+      });
+
+      it('should show the server refusal', async () => {
+        server.use(
+          http.get('/api/v1/me/shipments/51', () => HttpResponse.json(shipment({
+            status: 'BEKLEMEDE', eta: null, stopStatus: null, timeWindowEditable: true,
+          }))),
+          http.put('/api/v1/me/shipments/51/time-window', () => HttpResponse.json(
+            apiError('ADDRESS_LOCKED', 'Kargo kuryeye verildikten sonra teslimat saati değiştirilemez.'), { status: 409 })),
+        );
+        const user = userEvent.setup();
+        renderAt('/alici/kargolar/:id', <MyShipmentDetailPage />, [], '/alici/kargolar/51');
+
+        await user.selectOptions(await screen.findByLabelText('Teslimat saatim'), 'Sabah 09–12');
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('teslimat saati değiştirilemez');
+      });
+    });
+
     describe('postpone (Başka gün gelsin)', () => {
       const today = todayInDepot();
 

@@ -8,7 +8,8 @@ import { ApiError } from '../../lib/apiClient';
 import {
   addDays, formatDate, formatDateTime, formatNumber, formatWhen, shipmentLabel, todayInDepot,
 } from '../../lib/format';
-import { useMyShipment, useMyShipments, usePostpone, type MyShipment } from './api';
+import { presetOf, WINDOW_PRESETS, windowLabel, windowOfPreset, type PresetId } from '../../lib/timeWindow';
+import { useMyShipment, useMyShipments, usePostpone, useSetMyTimeWindow, type MyShipment } from './api';
 
 /** Sunucudaki PostponeService.MAX_DAYS_AHEAD ile aynı: daha ilerisi erteleme değil yeni sipariş. */
 export const MAX_POSTPONE_DAYS = 14;
@@ -88,7 +89,43 @@ export function MyShipmentDetailPage() {
           <div className="alert warn">Kurye notu: {s.failureReason}. Kargonuz başka bir güne planlanacak.</div>
         )}
       </div>
+      {s.status !== 'TESLIM_EDILDI' && <TimeWindowCard shipment={s} />}
       {s.status !== 'TESLIM_EDILDI' && <PostponeCard shipment={s} />}
+    </div>
+  );
+}
+
+/**
+ * Teslimat saatim: kargo kuryeye verilmeden önce alıcı bir aralık seçer. Planlama
+ * buna uymaya çalışır; söz değil, tercih — bunu ekranda açıkça söyleriz.
+ */
+function TimeWindowCard({ shipment: s }: { shipment: MyShipment }) {
+  const save = useSetMyTimeWindow(s.id);
+  const label = windowLabel(s.timeWindowStart, s.timeWindowEnd);
+  if (!s.timeWindowEditable) {
+    return label ? <div className="card"><span className="muted">Teslimat saati tercihiniz:</span> <b>{label}</b></div> : null;
+  }
+  const current = presetOf(s.timeWindowStart, s.timeWindowEnd);
+  return (
+    <div className="card stack">
+      <label>
+        Teslimat saatim
+        <select value={current ?? 'CUSTOM'} disabled={save.isPending}
+          onChange={(e) => {
+            const w = windowOfPreset(e.target.value as PresetId);
+            save.mutate({ start: w?.start ?? null, end: w?.end ?? null });
+          }}>
+          {current === null && <option value="CUSTOM">{label}</option>}
+          {WINDOW_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+      </label>
+      <span className="muted">Kurye rotası bu aralığa göre kurulmaya çalışılır; trafik ve yoğunlukta sapabilir.</span>
+      {save.isSuccess && <div role="status" className="alert ok">Tercihiniz kaydedildi.</div>}
+      {save.error && (
+        <div role="alert" className="alert danger">
+          {save.error instanceof ApiError ? save.error.message : 'Tercih kaydedilemedi.'}
+        </div>
+      )}
     </div>
   );
 }

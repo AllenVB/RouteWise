@@ -16,6 +16,11 @@ export const myShipmentSchema = z.object({
   stopStatus: stopStatusSchema.nullable(),
   actualArrival: z.string().nullable(),
   failureReason: z.string().nullable(),
+  /** Seçilen teslimat saati aralığı; yoksa günün her saati. */
+  timeWindowStart: z.string().nullable().optional(),
+  timeWindowEnd: z.string().nullable().optional(),
+  /** Kargo henüz kuryeye verilmedi: aralık değiştirilebilir. */
+  timeWindowEditable: z.boolean().optional(),
 });
 export type MyShipment = z.infer<typeof myShipmentSchema>;
 
@@ -62,6 +67,19 @@ export function usePostpone(id: number) {
   return useMutation({
     mutationFn: (date: string) =>
       api(`/me/shipments/${id}/postpone`, { method: 'POST', body: { date }, schema: myShipmentSchema }),
+    onSuccess: (shipment) => {
+      qc.setQueryData(['me', 'shipments', id], shipment);
+      void qc.invalidateQueries({ queryKey: ['me', 'shipments'], exact: true });
+    },
+  });
+}
+
+/** Alıcı teslimat saati aralığını seçer; ikisi de null ise kaldırır. */
+export function useSetMyTimeWindow(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ start, end }: { start: string | null; end: string | null }) =>
+      api(`/me/shipments/${id}/time-window`, { method: 'PUT', body: { start, end }, schema: myShipmentSchema }),
     onSuccess: (shipment) => {
       qc.setQueryData(['me', 'shipments', id], shipment);
       void qc.invalidateQueries({ queryKey: ['me', 'shipments'], exact: true });

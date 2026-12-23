@@ -32,6 +32,7 @@ from .feasibility import violations
 from .localsearch.state import RouteSet
 from .metaheuristic.simulated_annealing import AnnealParams
 from .model import DEPOT, InfeasibleError, Problem, Solution
+from .objective import route_duration
 from .routewise import routewise
 
 UNREACHABLE = "UNREACHABLE"
@@ -121,11 +122,10 @@ def _split_reachable(problem: Problem) -> tuple[list[int], dict[int, str]]:
     routable: list[int] = []
     unassigned: dict[int, str] = {}
     limit = problem.max_duration_s
-    t, svc = problem.dur_rows, problem.service
     for i in range(1, problem.size + 1):
         if not (problem.reachable(DEPOT, i) and problem.reachable(i, DEPOT)):
             unassigned[i] = UNREACHABLE
-        elif limit is not None and t[DEPOT][i] + svc[i] + t[i][DEPOT] > limit + 1e-6:
+        elif limit is not None and route_duration(problem, [i]) > limit + 1e-6:
             unassigned[i] = EXCEEDS_WORKDAY
         else:
             routable.append(i)
@@ -146,6 +146,11 @@ def _precheck_capacity(problem: Problem, stops: list[int]) -> None:
         raise InfeasibleError(
             f"Toplam yük {total:.2f} kg, filonun toplam kapasitesi {fleet:.2f} kg. "
             "Bazı kargoların ertelenmesi gerekiyor.")
+    cap = problem.max_stops_per_route
+    if cap is not None and len(stops) > cap * len(problem.vehicles):
+        raise InfeasibleError(
+            f"Kurye başına en fazla {cap} durak: {len(stops)} kargo {len(problem.vehicles)} "
+            "araca sığmıyor. Bazı kargoların ertelenmesi ya da sınırın artırılması gerekiyor.")
 
 
 def _run(problem: Problem, algorithm: Algorithm, build: Callable[[], list[list[int]]]) -> Solution:
