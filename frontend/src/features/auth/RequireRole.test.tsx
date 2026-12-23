@@ -12,6 +12,7 @@ import { signedInAs } from '../../test/render';
 import { server } from '../../test/server';
 import type { Role } from '../../types/api';
 import { homeOf } from './homeOf';
+import { LoginPage } from './LoginPage';
 import { RequireRole } from './RequireRole';
 
 /** Üç rolün ana sayfası ve korumalı bir firma ekranı; nereye düşüldüğü metinden okunur. */
@@ -111,6 +112,42 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('giriş ekranı')).toBeInTheDocument();
     expect(authStore.get()).toBeNull();
+  });
+});
+
+describe('sign out with the demo login on', () => {
+  /** Gerçek yapı: korumalı kabuk ve gerçek giriş ekranı; sunucu şifresiz girişe izin veriyor. */
+  function renderApp() {
+    const router = createMemoryRouter([
+      { path: '/giris', element: <LoginPage /> },
+      {
+        path: '/firma',
+        element: <RequireRole role="COMPANY"><AppShell nav={[{ to: '/firma/kargolar', label: 'Kargolar' }]} /></RequireRole>,
+        children: [{ path: 'kargolar', element: <p>kargo listesi</p> }],
+      },
+    ], { initialEntries: ['/firma/kargolar'] });
+    render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+  }
+
+  it('should show the login form instead of signing straight back in', async () => {
+    signedInAs('COMPANY');
+    let demoCalls = 0;
+    server.use(
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+      http.post('/api/v1/auth/demo', () => {
+        demoCalls++;
+        return HttpResponse.json({ accessToken: 'a', refreshToken: 'r', expiresInSeconds: 900, role: 'COMPANY', displayName: 'Firma' });
+      }),
+    );
+    renderApp();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Çıkış' }));
+
+    expect(await screen.findByLabelText('Parola')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('kargo listesi')).not.toBeInTheDocument();
+    expect(authStore.get()).toBeNull();
+    expect(demoCalls).toBe(0);
   });
 });
 
