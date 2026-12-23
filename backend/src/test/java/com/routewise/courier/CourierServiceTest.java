@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -17,9 +19,12 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
+import com.routewise.address.Address;
+import com.routewise.address.AddressRepository;
 import com.routewise.auth.AuthenticatedUser;
 import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
+import com.routewise.common.geo.Points;
 import com.routewise.optimization.Algorithm;
 import com.routewise.optimization.OptimizationRun;
 import com.routewise.optimization.OptimizationRunRepository;
@@ -62,9 +67,11 @@ class CourierServiceTest {
     private final ShipmentRepository shipments = mock(ShipmentRepository.class);
     private final RunService runService = mock(RunService.class);
     private final ServiceTimeLearner serviceTimes = mock(ServiceTimeLearner.class);
+    private final AddressRepository addresses = mock(AddressRepository.class);
+    private final ApproachNotifier approach = mock(ApproachNotifier.class);
     private final CourierService service = new CourierService(couriers, routes, stops, shipments,
             runService, new RouteCompletion(runs, routes, plans), Clock.fixed(NOW, ZoneId.of("Europe/Istanbul")),
-            serviceTimes);
+            serviceTimes, addresses, approach);
 
     private PlannedRoute route;
     private RouteStop first;
@@ -117,12 +124,51 @@ class CourierServiceTest {
     private static StopDetail stop(RouteStop s) {
         return new StopDetail(s.getId(), s.getSequenceNo(), s.getShipmentId(), null, null, null, null,
                 BigDecimal.ONE, 1, null, s.getStatus(), null, null, s.getActualArrival(), s.getFailureReason(),
-                null, null, null);
+                null, null, null, s.getClosedDistanceM(), s.getClosedAccuracyM(), null);
     }
 
     @Nested
     @DisplayName("Durak kapatma")
     class Close {
+
+        @Test
+        @DisplayName("Kapanış konumu adrese uzaklığıyla saklanır; konum yoksa durak yine kapanır")
+        void closeRecordsLocationAndDistance() {
+            Address a = mock(Address.class);
+            // Adres 40.3500, 27.9700; kurye ~111 m kuzeyinde.
+            when(a.getLocation()).thenReturn(Points.of(40.3500, 27.9700));
+            when(addresses.findById(31L)).thenReturn(Optional.of(a));
+
+            service.deliver(ME, 101L, new CloseLocation(40.3510, 27.9700, 12.4));
+            service.fail(ME, 102L, "Adreste yok", null);
+
+            assertThat(first.getClosedLat()).isEqualTo(40.3510);
+            assertThat(first.getClosedAccuracyM()).isEqualTo(12);
+            assertThat(first.getClosedDistanceM()).isBetween(110, 112);
+            assertThat(second.getClosedLat()).isNull();
+            assertThat(second.getClosedDistanceM()).isNull();
+        }
+
+        @Test
+        @DisplayName("Konum verilip adres bilinmiyorsa konum saklanır, uzaklık boş kalır")
+        void closeWithoutAddressKeepsPosition() {
+            when(addresses.findById(31L)).thenReturn(Optional.empty());
+
+            service.fail(ME, 101L, "Adreste yok", new CloseLocation(40.35, 27.97, null));
+
+            assertThat(first.getClosedLon()).isEqualTo(27.97);
+            assertThat(first.getClosedDistanceM()).isNull();
+            assertThat(first.getClosedAccuracyM()).isNull();
+        }
+
+        @Test
+        @DisplayName("Her kapanış sıradaki alıcılara haber verir — kapanan durağın güncel hâliyle")
+        void closeNotifiesUpcomingRecipients() {
+            service.deliver(ME, 101L);
+
+            verify(approach).afterClose(eq(first), eq(List.of(first, second)), anyMap(), eq(NOW));
+            assertThat(first.getStatus()).isEqualTo(RouteStop.DELIVERED);
+        }
 
         @Test
         @DisplayName("İlk durak rotayı yola çıkarır: açık durakların kargoları YOLDA olur")
@@ -224,7 +270,7 @@ class CourierServiceTest {
             var controller = new CourierController(service, mock(RouteChangesService.class));
             var company = new AuthenticatedUser(1L, "firma@routewise.local", Role.COMPANY);
 
-            assertThatThrownBy(() -> controller.deliver(101L, company))
+            assertThatThrownBy(() -> controller.deliver(101L, null, company))
                     .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.FORBIDDEN);
             assertThat(first.isOpen()).isTrue();
         }

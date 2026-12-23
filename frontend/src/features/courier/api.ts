@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api, ApiError } from '../../lib/apiClient';
 import { runDetailSchema, stopDetailSchema } from '../../types/api';
+import { type CloseLocation, currentPosition } from './position';
 
 /** Kuryenin bugünkü rotası; sevk edilmemişse `null` — 404 burada "bugün rotan yok" demektir. */
 export function useMyRoute() {
@@ -26,14 +27,19 @@ export function useStop(id: number) {
   });
 }
 
-/** Teslim / ulaşılamadı: rota ekranı da güncellensin diye kurye sorguları tazelenir. */
-export function useCloseStop(id: number) {
+/**
+ * Teslim / ulaşılamadı: rota ekranı da güncellensin diye kurye sorguları tazelenir.
+ * Kapanış anında konum bir kez okunur (izin varsa); yoksa durak konumsuz kapanır.
+ */
+export function useCloseStop(id: number, locate: () => Promise<CloseLocation | null> = currentPosition) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (outcome: { kind: 'deliver' } | { kind: 'fail'; reason: string }) =>
-      outcome.kind === 'deliver'
-        ? api(`/courier/stops/${id}/deliver`, { method: 'POST', schema: stopDetailSchema })
-        : api(`/courier/stops/${id}/fail`, { method: 'POST', body: { reason: outcome.reason }, schema: stopDetailSchema }),
+    mutationFn: async (outcome: { kind: 'deliver' } | { kind: 'fail'; reason: string }) => {
+      const at = await locate();
+      return outcome.kind === 'deliver'
+        ? api(`/courier/stops/${id}/deliver`, { method: 'POST', body: at ?? undefined, schema: stopDetailSchema })
+        : api(`/courier/stops/${id}/fail`, { method: 'POST', body: { reason: outcome.reason, ...at }, schema: stopDetailSchema });
+    },
     onSuccess: (stop) => {
       qc.setQueryData(['courier', 'stop', id], stop);
       void qc.invalidateQueries({ queryKey: ['courier', 'route'] });

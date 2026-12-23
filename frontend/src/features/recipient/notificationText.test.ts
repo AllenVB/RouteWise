@@ -38,4 +38,18 @@ describe('notificationText', () => {
     expect(updated.title).toBe('Tahmini teslim saatiniz değişti');
     expect(updated.body).toContain('12:30');
   });
+
+  it('should tell the recipient how many stops are ahead and when the courier arrives', () => {
+    const t = notificationText(n('YAKLASIYOR', {
+      orderNumber: 'BND-2026-00042', stopsAway: 3, eta: '2026-11-17T11:20:00Z',
+    }));
+
+    expect(t.title).toBe('Kuryeniz yaklaşıyor');
+    expect(t.body).toBe('BND-2026-00042 numaralı kargonuz için kurye yolda: sizden önce 2 durak var. Tahmini varış 14:20.');
+  });
+
+  it('should say the recipient is next and keep a missing time open', () => {
+    expect(notificationText(n('YAKLASIYOR', { orderNumber: 'BND-2026-00042', stopsAway: 1 })).body)
+      .toBe('BND-2026-00042 numaralı kargonuz için kurye yolda: sıradaki durak sizsiniz. Tahmini varış belirlenecek.');
+  });
 });

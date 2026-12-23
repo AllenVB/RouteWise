@@ -16,6 +16,7 @@ import com.routewise.address.AddressRepository;
 import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
 import com.routewise.common.geo.Points;
+import com.routewise.courier.CourierProperties;
 import com.routewise.depot.Depot;
 import com.routewise.depot.DepotService;
 import com.routewise.optimization.RunDtos.DepotPoint;
@@ -59,13 +60,16 @@ public class RunService {
     private final RecipientRepository recipients;
     private final UserRepository users;
     private final Clock clock;
+    private final CourierProperties courierProps;
 
     public RunService(OptimizationRunRepository runs, PlannedRouteRepository routes,
                       RouteStopRepository stops, DeliveryPlanRepository plans,
                       ShipmentRepository shipments, AddressRepository addresses,
                       VehicleRepository vehicles, DepotService depots, OptimizerClient optimizer,
-                      RecipientRepository recipients, UserRepository users, Clock clock) {
+                      RecipientRepository recipients, UserRepository users, Clock clock,
+                      CourierProperties courierProps) {
         this.clock = clock;
+        this.courierProps = courierProps;
         this.runs = runs;
         this.routes = routes;
         this.stops = stops;
@@ -212,7 +216,9 @@ public class RunService {
                 s.getActualArrival(), s.getFailureReason(),
                 sh == null ? null : sh.getTimeWindowStart(), sh == null ? null : sh.getTimeWindowEnd(),
                 sh == null ? null : StopTiming.windowOffsetMin(s.getEta(), sh.getTimeWindowStart(),
-                        sh.getTimeWindowEnd(), clock.getZone()));
+                        sh.getTimeWindowEnd(), clock.getZone()),
+                s.getClosedDistanceM(), s.getClosedAccuracyM(),
+                courierProps.isFar(s.getClosedDistanceM(), s.getClosedAccuracyM()));
     }
 
     /** recipientId -> o alıcının kullanıcı kaydı (ad, telefon); kurye alıcıyı arayabilsin. */

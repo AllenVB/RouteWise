@@ -61,6 +61,12 @@ routewise:
     # "yarına ertele" önerilir (0.15 = %15).
     suggest-postpone-above: 0.15
 
+  courier:
+    # Bir durak kapanınca sıradaki bu kadar açık durağın alıcısına "kurye yaklaşıyor" gider (0 kapatır).
+    approach-stops-ahead: 3
+    # Durak, kurye adrese bundan uzaktayken (konum hatası düşüldükten sonra) kapatılırsa firmaya işaretlenir.
+    far-from-address-m: 200
+
   auth:
     demo-login:
       # Şifresiz demo girişi: uygulama doğrudan firma hesabıyla açılır. API'ye erişen herkes

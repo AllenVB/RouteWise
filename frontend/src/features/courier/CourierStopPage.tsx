@@ -4,10 +4,13 @@ import { Badge } from '../../components/ui/Badge';
 import { ApiError } from '../../lib/apiClient';
 import { formatClock, stopStatusLabel } from '../../lib/format';
 import { useCloseStop, useStop } from './api';
+import { StopContact } from './StopContact';
 
 /**
  * K3 — durak detayı. "Ulaşılamadı" sebepsiz gönderilemez: firma neden teslim
  * edilemediğini bilmeli, yoksa kargo ertesi gün aynı sebeple yine döner.
+ * Kapanış anında konum bir kez okunur (izin verilirse); "adreste yok" anlaşmazlığında
+ * kuryenin kapıda olduğunu gösterir.
  */
 export function CourierStopPage() {
   const id = Number(useParams().id);
@@ -43,9 +46,12 @@ export function CourierStopPage() {
         </div>
         <h1>{s.addressText}</h1>
         <p>{s.recipientName ?? 'Alıcı bilgisi yok'}</p>
-        {s.recipientPhone && <a href={`tel:${s.recipientPhone}`} className="button">Alıcıyı ara · {s.recipientPhone}</a>}
+        <StopContact stop={s} />
         {s.eta && <p className="muted">Planlanan varış {formatClock(s.eta)}</p>}
         {s.actualArrival && <p className="muted">Kapanış {formatClock(s.actualArrival)}</p>}
+        {s.closedDistanceM != null && (
+          <p className="muted">Kapanış konumu adrese {s.closedDistanceM} m uzaklıkta kaydedildi.</p>
+        )}
         {s.failureReason && <div className="alert warn">Sebep: {s.failureReason}</div>}
       </div>
 
@@ -59,11 +65,14 @@ export function CourierStopPage() {
         <div className="stack">
           <button type="button" className="primary" style={{ padding: 14, fontSize: 16 }} disabled={close.isPending}
             onClick={() => close.mutate({ kind: 'deliver' }, { onSuccess: back })}>
-            Teslim edildi
+            {close.isPending ? 'Kaydediliyor…' : 'Teslim edildi'}
           </button>
-          <button type="button" className="danger" style={{ padding: 14 }} onClick={() => setFailing(true)}>
+          <button type="button" className="danger" style={{ padding: 14 }} disabled={close.isPending} onClick={() => setFailing(true)}>
             Ulaşılamadı
           </button>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            Durağı kapatırken konumun bir kez kaydedilir (izin verirsen). Konum yoksa durak yine kapanır.
+          </p>
         </div>
       )}
 

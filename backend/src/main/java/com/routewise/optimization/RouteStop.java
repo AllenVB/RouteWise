@@ -54,6 +54,23 @@ public class RouteStop {
     @Column(name = "observed_service_s")
     private Integer observedServiceS;
 
+    /** Kapanış anında kuryenin konumu (isteğe bağlı) ve adrese uzaklığı, metre. */
+    @Column(name = "closed_lat")
+    private Double closedLat;
+
+    @Column(name = "closed_lon")
+    private Double closedLon;
+
+    @Column(name = "closed_accuracy_m")
+    private Integer closedAccuracyM;
+
+    @Column(name = "closed_distance_m")
+    private Integer closedDistanceM;
+
+    /** Alıcıya "kurye yaklaşıyor" bildirimi gittiyse ne zaman; durak başına bir kez. */
+    @Column(name = "approach_notified_at")
+    private Instant approachNotifiedAt;
+
     /** Teslim süresi planda ne sayıldı (öğrenilmiş ya da kargonun kendi tahmini). */
     @Column(name = "planned_service_s")
     private Integer plannedServiceS;
@@ -124,6 +141,26 @@ public class RouteStop {
         this.actualArrival = at;
     }
 
+    /**
+     * Kapanıştaki konum. Adrese uzaklık çağıranın hesabıdır (adres konumu bu entity'de yok).
+     *
+     * @param distanceM null: adresin konumu bilinmiyor
+     */
+    public void recordCloseLocation(double lat, double lon, Integer accuracyM, Integer distanceM) {
+        this.closedLat = lat;
+        this.closedLon = lon;
+        this.closedAccuracyM = accuracyM;
+        this.closedDistanceM = distanceM;
+    }
+
+    public boolean isApproachNotified() {
+        return approachNotifiedAt != null;
+    }
+
+    public void markApproachNotified(Instant at) {
+        this.approachNotifiedAt = at;
+    }
+
     public void planService(Integer seconds) {
         this.plannedServiceS = seconds;
     }
@@ -151,4 +188,9 @@ public class RouteStop {
     public String getFailureReason() { return failureReason; }
     public Integer getObservedServiceS() { return observedServiceS; }
     public Integer getPlannedServiceS() { return plannedServiceS; }
+    public Double getClosedLat() { return closedLat; }
+    public Double getClosedLon() { return closedLon; }
+    public Integer getClosedAccuracyM() { return closedAccuracyM; }
+    public Integer getClosedDistanceM() { return closedDistanceM; }
+    public Instant getApproachNotifiedAt() { return approachNotifiedAt; }
 }

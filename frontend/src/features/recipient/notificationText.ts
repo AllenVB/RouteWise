@@ -37,6 +37,15 @@ export function notificationText(n: AppNotification): { title: string; body: str
       const why = postponeReason[str('reason')] ?? '';
       return { title: 'Kargonuz ertelendi', body: `${str('orderNumber')} numaralı kargonuz${when} ertelendi.${why}` };
     }
+    case 'YAKLASIYOR': {
+      // stopsAway 1: sıradaki durak alıcı; n: alıcıdan önce n-1 durak var.
+      const away = typeof p.stopsAway === 'number' ? p.stopsAway : 1;
+      const ahead = away <= 1 ? 'sıradaki durak sizsiniz.' : `sizden önce ${away - 1} durak var.`;
+      return {
+        title: 'Kuryeniz yaklaşıyor',
+        body: `${str('orderNumber')} numaralı kargonuz için kurye yolda: ${ahead} Tahmini varış ${str('eta') ? formatClock(str('eta')) : 'belirlenecek'}.`,
+      };
+    }
     case 'ROTA_DEGISTI':
       return { title: 'Teslimat planınız değişti', body: `${str('orderNumber')} numaralı kargonuzun teslim planı değişti.` };
   }

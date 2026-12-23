@@ -9,8 +9,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.routewise.address.Address;
+import com.routewise.address.AddressRepository;
 import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
+import com.routewise.common.geo.Points;
 import com.routewise.optimization.PlannedRoute;
 import com.routewise.optimization.PlannedRouteRepository;
 import com.routewise.optimization.RouteStop;
@@ -40,6 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
  * stop's shipment goes back to the pool to be planned on another day.
  * The courier's position is "the last closed stop" — no live GPS (architecture §4).
  * A delivery also records how long it took at the door ({@link ServiceTimeLearner}).
+ * A close may carry the courier's position at that moment (one reading, not tracking);
+ * its distance to the address is stored. Every close tells the next recipients the
+ * courier is on the way ({@link ApproachNotifier}).
  */
 @Service
 public class CourierService {
@@ -54,12 +60,16 @@ public class CourierService {
     private final RouteCompletion completion;
     private final Clock clock;
     private final ServiceTimeLearner serviceTimes;
+    private final AddressRepository addresses;
+    private final ApproachNotifier approach;
 
     public CourierService(CourierRepository couriers, PlannedRouteRepository routes,
                           RouteStopRepository stops, ShipmentRepository shipments,
                           RunService runService, RouteCompletion completion, Clock clock,
-                          ServiceTimeLearner serviceTimes) {
+                          ServiceTimeLearner serviceTimes, AddressRepository addresses, ApproachNotifier approach) {
         this.serviceTimes = serviceTimes;
+        this.addresses = addresses;
+        this.approach = approach;
         this.couriers = couriers;
         this.routes = routes;
         this.stops = stops;
@@ -100,14 +110,26 @@ public class CourierService {
 
     @Transactional
     public StopDetail deliver(Long courierId, Long stopId) {
-        Closed c = close(courierId, stopId, true, (stop, now) -> stop.deliver(now), Shipment::markDelivered);
+        return deliver(courierId, stopId, null);
+    }
+
+    /** @param at the courier's position when tapping; null when the device gave none */
+    @Transactional
+    public StopDetail deliver(Long courierId, Long stopId, CloseLocation at) {
+        Closed c = close(courierId, stopId, true, at, (stop, now) -> stop.deliver(now), Shipment::markDelivered);
         log.info("durak {} teslim edildi (kurye {}, rota {})", stopId, courierId, c.routeId());
         return detailAfterClose(c);
     }
 
     @Transactional
     public StopDetail fail(Long courierId, Long stopId, String reason) {
-        Closed c = close(courierId, stopId, false, (stop, now) -> stop.fail(now, reason), Shipment::returnToPool);
+        return fail(courierId, stopId, reason, null);
+    }
+
+    /** @param at the courier's position: near the address it shows the courier was there */
+    @Transactional
+    public StopDetail fail(Long courierId, Long stopId, String reason, CloseLocation at) {
+        Closed c = close(courierId, stopId, false, at, (stop, now) -> stop.fail(now, reason), Shipment::returnToPool);
         log.info("durak {} ulasilamadi (kurye {}, rota {}): {}", stopId, courierId, c.routeId(), reason);
         return detailAfterClose(c);
     }
@@ -120,7 +142,7 @@ public class CourierService {
     }
 
     /** @param delivered a delivery: the time at the door is observed (a failed stop says nothing about it) */
-    private Closed close(Long courierId, Long stopId, boolean delivered, StopAction onStop,
+    private Closed close(Long courierId, Long stopId, boolean delivered, CloseLocation at, StopAction onStop,
                          Consumer<Shipment> onShipment) {
         // Önce rota kilidi, sonra durak: kilitten önce okunan durak bu transaction'da
         // önbellekte kalır ve eşzamanlı ikinci dokunuş kapanmış durağı açık görürdü.
@@ -148,10 +170,24 @@ public class CourierService {
             serviceTimes.observe(route, stop, all, now);
         }
         onStop.apply(stop, now);
-        onShipment.accept(byId.get(stop.getShipmentId()));
+        Shipment shipment = byId.get(stop.getShipmentId());
+        onShipment.accept(shipment);
+        if (at != null && at.present()) {
+            recordLocation(stop, shipment, at);
+        }
+        approach.afterClose(stop, all, byId, now);
 
         completion.completeIfDone(route, all, now);
         return new Closed(route.getId(), stop.getId());
+    }
+
+    private void recordLocation(RouteStop stop, Shipment shipment, CloseLocation at) {
+        Integer distance = addresses.findById(shipment.getAddressId())
+                .map(Address::getLocation)
+                .map(p -> (int) Math.round(Points.distanceM(at.lat(), at.lon(), Points.latOf(p), Points.lonOf(p))))
+                .orElse(null);
+        Integer accuracy = at.accuracyM() == null ? null : (int) Math.round(at.accuracyM());
+        stop.recordCloseLocation(at.lat(), at.lon(), accuracy, distance);
     }
 
     private StopDetail detailAfterClose(Closed c) {

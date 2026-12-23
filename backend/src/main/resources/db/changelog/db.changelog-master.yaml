@@ -48,4 +48,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/043-workload-time-windows.sql
   - include:
+      file: db/changelog/changes/044-courier-location-approach.sql
+  - include:
       file: db/changelog/changes/901-seed-depots.sql
