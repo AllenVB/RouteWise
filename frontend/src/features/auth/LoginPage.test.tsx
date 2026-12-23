@@ -48,6 +48,33 @@ describe('LoginPage', () => {
     expect(tried).toBe(false);
   });
 
+  it('should keep the form after a sign-out even when the page reloads without ?hesap', async () => {
+    let tried = false;
+    server.use(
+      http.post('/api/v1/auth/demo', () => { tried = true; return HttpResponse.json({}); }),
+      http.post('/api/v1/auth/login', () => HttpResponse.json({
+        accessToken: 'a', refreshToken: 'r', expiresInSeconds: 900, role: 'COMPANY', displayName: 'Firma',
+      })),
+    );
+    authStore.signOut({ manual: true });
+    renderLogin('/giris');
+
+    expect(await screen.findByLabelText('Parola')).toBeInTheDocument();
+    expect(tried).toBe(false);
+
+    await fill('firma@ornek.com', 'parola');
+
+    expect(await screen.findByText('firma ana sayfası')).toBeInTheDocument();
+    expect(authStore.wantsManualLogin()).toBe(false);
+  });
+
+  it('should let an expired session reopen through the demo login', () => {
+    authStore.signOut({ manual: true });
+    authStore.signOut();
+
+    expect(authStore.wantsManualLogin()).toBe(false);
+  });
+
   it('should sign in and route each role to its own home', async () => {
     server.use(http.post('/api/v1/auth/login', () => HttpResponse.json({
       accessToken: 'a', refreshToken: 'r', expiresInSeconds: 900, role: 'RECIPIENT', displayName: 'Elif Demir',

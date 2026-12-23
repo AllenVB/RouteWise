@@ -30,6 +30,9 @@ olduğunu ve nasıl giderileceğini söyler. Tez raporunun "Sınırlılıklar ve
 | Yeniden rotalama sonrası `routes` satırındaki toplam mesafe/maliyet **güncellenmez** | Rota satırı planın ölçümüdür; değişiklik `reroute_events`'te | Rapora "sürülen" maliyeti eklemek için olay zincirinden toplam üretmek |
 | Kurye ekranı değişiklikleri **sorgulayarak** öğrenir (30 sn, hesaplama sürerken 2 sn) | Push altyapısı yok | Server-Sent Events / WebSocket |
 | Firmanın bildirim kutusu yok; erteleme önerileri F5'te 10 sn'de bir sorulur | Bildirimler alıcı ve kurye için tasarlandı | Firma bildirim kutusu ya da e-posta |
+| "Kurye yaklaşıyor" saati **son kapanıştaki gecikmeyi** sıradaki duraklara aynen taşır; kurye yoldayken güncellenmez | Canlı konum yok; tek ölçüm son dokunuş | Saate göre öğrenilmiş trafik çarpanı; isteğe bağlı canlı konum |
+| Kapanış konumu **tarayıcının bildirdiğidir**; sahte konum uygulaması ya da kapalı konum izni engellenemez | Web uygulaması; cihaz doğrulaması yok | Konum yoksa ya da uzaktaysa fotoğraf/imza kanıtı istemek |
+| Adrese uzaklık **kuş uçuşu** (haversine); yol ağı değil | Kanıt için yeterli, ucuz | Bina girişine göre ölçüm (giriş noktası kaydı) |
 
 ## 3. Analiz ve raporlar
 

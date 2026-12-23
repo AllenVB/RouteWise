@@ -144,7 +144,12 @@ public final class RunDtos {
             LocalTime timeWindowStart,
             LocalTime timeWindowEnd,
             /** Planned arrival against the window in minutes: negative early, positive late, 0 inside. */
-            Integer windowOffsetMin) {}
+            Integer windowOffsetMin,
+            /** Courier's distance to the address when closing, metres; null without a reading. */
+            Integer closedDistanceM,
+            Integer closedAccuracyM,
+            /** Closed beyond the configured distance even after the reading's error; null without a reading. */
+            Boolean closedFarFromAddress) {}
 
     /** GeoJSON geometry — MapLibre draws it as is. Coordinates are {@code [lon, lat]}. */
     public record LineString(String type, List<double[]> coordinates) {

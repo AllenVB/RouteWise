@@ -149,13 +149,28 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | Metot | Yol | Ekran | İş |
 |---|---|---|---|
 | GET | `/courier/route?date=` | K2, K4 | Kuryenin günlük rotası, duraklar ve geometri |
-| GET | `/courier/stops/{id}` | K3 | Durak detayı |
-| POST | `/courier/stops/{id}/deliver` | K3 | Teslim edildi |
-| POST | `/courier/stops/{id}/fail` | K3 | `{reason}` — ulaşılamadı |
+| GET | `/courier/stops/{id}` | K3 | Durak detayı. `closedDistanceM`, `closedAccuracyM`, `closedFarFromAddress`: kapanış konumu adrese ne kadar uzaktı; konum yoksa null |
+| POST | `/courier/stops/{id}/deliver` | K3 | Teslim edildi. Gövde isteğe bağlı: `{lat, lon, accuracyM}` kapanış anındaki konum |
+| POST | `/courier/stops/{id}/fail` | K3 | `{reason, lat?, lon?, accuracyM?}` — ulaşılamadı |
 | GET | `/courier/route/changes?date=&since=&courierId=` | K5 | Günün yeniden rotalamaları, eskiden yeniye: `removed` (sebebiyle: `ALICI_ERTELEDI`, `FIRMA_ERTELEDI`, `ADRES_REDDEDILDI`, `EXCEEDS_WORKDAY`…), `moved` (adresi onaylı taşınan), `reordered` (`fromSeq` → `toSeq`; yalnızca kuryenin gördüğü numara değiştiyse), `orderKept` (günlük limit doldu, sıra korundu). `recomputing`: bir değişiklik geldi, yeni sıra hesaplanıyor (ilerleme göstergesi). `since` yalnızca ondan sonrakileri döner. Firma `courierId` ile okur |
 
 `deliver` çağrısı sistemin kuryenin konumunu bilmesini sağlar: dinamik yeniden
 rotalama **son tamamlanan duraktan** başlar, canlı GPS kullanılmaz.
+
+**Kapanış konumu.** Kurye ekranı durağı kapatırken cihazın konumunu bir kez okur (izin
+varsa, en fazla 8 sn); yoksa durak konumsuz kapanır. Sunucu konumu ve adrese büyük daire
+uzaklığını saklar. Uzaklıktan cihazın bildirdiği konum hatası düşüldükten sonra
+`routewise.courier.far-from-address-m` (varsayılan 200 m) aşılıyorsa `closedFarFromAddress`
+true olur ve firmanın rota ekranında uyarı görünür. Enlem/boylam aralık dışıysa, biri
+eksikse ya da hata negatifse 400 `VALIDATION_FAILED`; durak açık kalır.
+
+**Kurye yaklaşıyor.** Her kapanış (teslim ya da ulaşılamadı), sıradaki
+`routewise.courier.approach-stops-ahead` (varsayılan 3; 0 kapatır) açık durağın alıcısına
+`YAKLASIYOR` bildirimi gönderir: `{orderNumber, stopsAway, eta}`. `stopsAway` 1 = sıradaki
+durak. `eta` planlanan varış + kuryenin o anki gecikmesi (kapanan durağın planlanan
+bitişine göre); geçmiş bir saat söylenmez. Her durağa bir kez gider; rotanın ilk durağı
+bu bildirimi almaz (sevkteki `ETA` bildirimi yeter). Kurye ekranında durak ve sıradaki
+durak kartında Google Haritalar / Yandex yol tarifi ve alıcıyı arama bağlantıları var.
 
 **Erteleme önerileri (firma, maliyet artışı eşiği).** Onaylanan adres değişikliği yoldaki
 rotayı yeniden hesaplatır; taşınan durak kalan turu `routewise.reroute.suggest-postpone-above`
@@ -180,6 +195,9 @@ oranından (varsayılan %15) fazla pahalılaştırırsa öneri açılır.
 | PUT | `/me/addresses/{id}` | A4 | Adresi güncelle → durum `DOGRULAMA_BEKLIYOR`'a düşer |
 | GET | `/me/notifications` | A5 | Bildirimler |
 | POST | `/me/notifications/read` | A5 | `{ids}` veya `{all:true}` |
+
+Bildirim türleri: `ETA` (sevk / ETA değişti), `ERTELEME`, `DOGRULAMA`, `ROTA_DEGISTI`,
+`YAKLASIYOR` (kurye yolda; `stopsAway`, `eta`).
 
 ### 5.4 Ortak
 

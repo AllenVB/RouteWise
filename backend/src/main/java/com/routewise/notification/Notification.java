@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "notifications")
 public class Notification {
 
-    public enum Type { ETA, ERTELEME, DOGRULAMA, ROTA_DEGISTI }
+    public enum Type { ETA, ERTELEME, DOGRULAMA, ROTA_DEGISTI, YAKLASIYOR }
 
     public enum Channel { IN_APP, EMAIL }
 

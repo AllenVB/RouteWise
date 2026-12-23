@@ -6,6 +6,7 @@ import { BreakNote, breakAfter, StopWindow } from '../../components/ui/StopWindo
 import { formatClock, formatDuration, formatKm, stopStatusLabel } from '../../lib/format';
 import { useMyRoute, useRouteChanges, type RouteChanges } from './api';
 import { changeSummary, markChangesSeen, seenChangeId } from './routeChanges';
+import { StopContact } from './StopContact';
 
 /**
  * K2 + K4 — bugünkü rotam ve haritası.
@@ -64,12 +65,16 @@ export function CourierRoutePage() {
       <ChangeBanner data={changes.data ?? null} />
 
       {next ? (
-        <Link to={`/kurye/durak/${next.id}`} className="card stack" style={{ textDecoration: 'none', color: 'inherit', borderColor: 'var(--primary)', marginBottom: 16 }}>
-          <span className="muted">Sıradaki durak · {next.sequenceNo}. durak{next.eta ? ` · tahmini ${formatClock(next.eta)}` : ''}</span>
-          <b style={{ fontSize: 18 }}>{next.addressText}</b>
-          <span>{next.recipientName ?? ''}</span>
-          <StopWindow stop={next} />
-        </Link>
+        // Kart bir bağlantı değil: içinde yol tarifi ve arama bağlantıları var (iç içe <a> geçersiz).
+        <section className="card stack" aria-label="Sıradaki durak" style={{ borderColor: 'var(--primary)', marginBottom: 16 }}>
+          <Link to={`/kurye/durak/${next.id}`} className="stack" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <span className="muted">Sıradaki durak · {next.sequenceNo}. durak{next.eta ? ` · tahmini ${formatClock(next.eta)}` : ''}</span>
+            <b style={{ fontSize: 18 }}>{next.addressText}</b>
+            <span>{next.recipientName ?? ''}</span>
+            <StopWindow stop={next} />
+          </Link>
+          <StopContact stop={next} compact />
+        </section>
       ) : (
         <div className="alert ok" style={{ marginBottom: 16 }}>Bütün duraklar kapandı. Depoya dönebilirsin.</div>
       )}

@@ -22,9 +22,11 @@ export function AppShell({ nav }: { nav: NavItem[] }) {
       // Sunucuya ulaşılamadı: token süresi dolunca zaten geçersizleşir. Çıkış yerelde
       // yine yapılır; hatayı yukarı atmak yalnızca yakalanmamış bir Promise bırakırdı.
     } finally {
-      authStore.signOut();
-      queryClient.clear();
       // Çıkış yapan kullanıcıya form gösterilir; demo girişi kendiliğinden yeniden açmasın.
+      // Niyet depoda: oturum düşünce korumalı sayfanın kendi yönlendirmesi (?hesap'sız)
+      // bu yönlendirmeden önce çalışabilir.
+      authStore.signOut({ manual: true });
+      queryClient.clear();
       navigate('/giris?hesap', { replace: true });
     }
   }

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderAt, signedInAs } from '../../test/render';
 import { apiError, server } from '../../test/server';
 import { CourierChangesPage } from './CourierChangesPage';
@@ -38,6 +38,8 @@ describe('courier screens', () => {
     server.use(http.get('/api/v1/courier/route/changes', () => HttpResponse.json(changes([]))));
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   describe('CourierRoutePage (K2/K4)', () => {
     it('should explain when nothing has been dispatched today', async () => {
       server.use(http.get('/api/v1/courier/route', () =>
@@ -61,6 +63,21 @@ describe('courier screens', () => {
       const items = within(list).getAllByRole('listitem');
       expect(items.map((li) => li.textContent?.includes('Mola'))).toEqual([false, false, true, false]);
       expect(items[2]).toHaveTextContent('Mola · 1 sa 0 dk');
+    });
+
+    it('should offer navigation and a call on the next stop without nesting links', async () => {
+      server.use(http.get('/api/v1/courier/route', () => HttpResponse.json(route([
+        stop(1, 1, 'TESLIM_EDILDI'), stop(2, 2, 'BEKLEMEDE', { lat: 40.3512, lon: 27.9634 }),
+      ]))));
+      renderAt('/kurye', <CourierRoutePage />);
+
+      const card = await screen.findByRole('region', { name: 'Sıradaki durak' });
+      expect(within(card).getByRole('link', { name: "Google Haritalar'da aç" })).toHaveAttribute('href',
+        'https://www.google.com/maps/dir/?api=1&destination=40.3512,27.9634&travelmode=driving');
+      expect(within(card).getByRole('link', { name: "Yandex'te aç" })).toHaveAttribute('href',
+        'https://yandex.com.tr/harita/?rtext=~40.3512,27.9634&rtt=auto');
+      expect(within(card).getByRole('link', { name: 'Alıcıyı ara' })).toHaveAttribute('href', 'tel:05321112233');
+      expect(card.querySelector('a a')).toBeNull();
     });
 
     it('should feature the first open stop and show progress', async () => {
@@ -205,6 +222,48 @@ describe('courier screens', () => {
 
     beforeEach(() => {
       server.use(http.get('/api/v1/courier/stops/2', () => HttpResponse.json(stop(2, 2, 'BEKLEMEDE'))));
+    });
+
+    it('should send the position taken at the tap with the delivery', async () => {
+      vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (ok: PositionCallback) =>
+        ok({ coords: { latitude: 40.3501, longitude: 27.9702, accuracy: 9 } } as GeolocationPosition) } });
+      let sent: unknown;
+      server.use(http.post('/api/v1/courier/stops/2/deliver', async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(stop(2, 2, 'TESLIM_EDILDI'));
+      }));
+      renderStop();
+
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Teslim edildi' }));
+
+      expect(await screen.findByText('rota ekranı')).toBeInTheDocument();
+      expect(sent).toEqual({ lat: 40.3501, lon: 27.9702, accuracyM: 9 });
+    });
+
+    it('should offer navigation with the stop coordinates', async () => {
+      renderStop();
+
+      expect(await screen.findByRole('link', { name: "Google Haritalar'da aç" }))
+        .toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=40.35,27.97&travelmode=driving');
+      expect(screen.getByRole('link', { name: "Yandex'te aç" })).toHaveAttribute('target', '_blank');
+    });
+
+    it('should not offer directions for a stop without coordinates', async () => {
+      server.use(http.get('/api/v1/courier/stops/2', () =>
+        HttpResponse.json(stop(2, 2, 'BEKLEMEDE', { lat: null, lon: null, recipientPhone: null }))));
+      renderStop();
+
+      expect(await screen.findByRole('button', { name: 'Teslim edildi' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Haritalar/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Alıcıyı ara/ })).not.toBeInTheDocument();
+    });
+
+    it('should show how far from the address a closed stop was closed', async () => {
+      server.use(http.get('/api/v1/courier/stops/2', () =>
+        HttpResponse.json(stop(2, 2, 'TESLIM_EDILDI', { closedDistanceM: 42, actualArrival: '2026-11-01T05:12:00Z' }))));
+      renderStop();
+
+      expect(await screen.findByText('Kapanış konumu adrese 42 m uzaklıkta kaydedildi.')).toBeInTheDocument();
     });
 
     it('should mark delivered and return to the route', async () => {

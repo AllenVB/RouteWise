@@ -170,5 +170,21 @@ class NotificationServiceTest {
             assertThat(text[1]).isEqualTo("BND-2026-00042 numaralı kargonuz 2026-11-20 tarihine ertelendi. "
                     + "Yeni adresiniz kuryenin bugünkü güzergâhının dışında kaldı.");
         }
+        @Test
+        @DisplayName("Kurye yaklaşıyor e-postası kaç durak kaldığını ve tahmini saati söyler")
+        void approachSaysStopsAwayAndClock() {
+            var approaching = new NotificationService.Created(2L, 3L, 9L, Type.YAKLASIYOR,
+                    Map.of("orderNumber", "BND-2026-00042", "stopsAway", 2, "eta", "2026-11-01T11:20:00Z"));
+
+            String[] text = notifier.render(approaching);
+
+            assertThat(text[0]).isEqualTo("Kuryeniz yaklaşıyor");
+            assertThat(text[1]).isEqualTo(
+                    "BND-2026-00042 numaralı kargonuz için kurye yolda: sizden önce 1 durak var. Tahmini varış 14:20.");
+            var next = new NotificationService.Created(2L, 3L, 9L, Type.YAKLASIYOR,
+                    Map.of("orderNumber", "BND-2026-00042", "stopsAway", 1));
+            assertThat(notifier.render(next)[1]).isEqualTo(
+                    "BND-2026-00042 numaralı kargonuz için kurye yolda: sıradaki durak sizsiniz. Tahmini varış belirlenecek.");
+        }
     }
 }

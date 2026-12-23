@@ -79,6 +79,9 @@ public class EmailNotifier {
                             "\"%s\" adresiniz onaylanmadı. Sebep: %s. Konumu düzeltip yeniden gönderebilirsiniz."
                                     .formatted(e.payload().get("addressText"), e.payload().get("reason"))};
             case ERTELEME -> new String[] {"Kargonuz ertelendi", postponed(order, e.payload())};
+            case YAKLASIYOR -> new String[] {"Kuryeniz yaklaşıyor",
+                    "%s numaralı kargonuz için kurye yolda: %s Tahmini varış %s."
+                            .formatted(order, ahead(e.payload().get("stopsAway")), clockOf(e.payload().get("eta")))};
             // Kuryeye giden yükte rota kimliği var; alıcıya gidende yok.
             case ROTA_DEGISTI -> e.payload().containsKey("routeId")
                     ? new String[] {"Rotanız güncellendi",
@@ -87,6 +90,15 @@ public class EmailNotifier {
                     : new String[] {"Teslimat planınız değişti",
                             "%s numaralı kargonuzun teslim planı değişti.".formatted(order)};
         };
+    }
+
+    /** stopsAway 1: sıradaki durak alıcı; n: alıcıdan önce n-1 durak var. */
+    private static String ahead(Object stopsAway) {
+        int n = stopsAway instanceof Number num ? num.intValue() : 0;
+        if (n <= 1) {
+            return "sıradaki durak sizsiniz.";
+        }
+        return "sizden önce %d durak var.".formatted(n - 1);
     }
 
     private static String postponed(Object order, Map<String, Object> payload) {

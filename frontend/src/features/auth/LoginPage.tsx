@@ -27,7 +27,7 @@ export function LoginPage() {
   const session = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const manual = params.has('hesap');
+  const manual = params.has('hesap') || authStore.wantsManualLogin();
   const demo = useQuery({
     queryKey: ['auth', 'demo'],
     queryFn: () => api('/auth/demo', { method: 'POST', schema: tokenResponseSchema }),

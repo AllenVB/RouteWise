@@ -212,6 +212,11 @@ export const stopDetailSchema = z.object({
   timeWindowEnd: z.string().nullable().optional(),
   /** Planlanan varış aralığa göre, dakika: eksi erken, artı geç, 0 içeride; aralık yoksa null. */
   windowOffsetMin: z.number().nullable().optional(),
+  /** Kurye durağı kapatırken adrese ne kadar uzaktaydı (metre); konum yoksa null. */
+  closedDistanceM: z.number().nullable().optional(),
+  closedAccuracyM: z.number().nullable().optional(),
+  /** Konum hatası düşüldükten sonra bile eşiğin ötesinde kapatıldı mı; konum yoksa null. */
+  closedFarFromAddress: z.boolean().nullable().optional(),
 });
 export type StopDetail = z.infer<typeof stopDetailSchema>;
 

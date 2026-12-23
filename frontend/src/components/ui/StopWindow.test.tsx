@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { BreakNote, breakAfter, StopWindow } from './StopWindow';
+import { BreakNote, breakAfter, CloseDistance, StopWindow } from './StopWindow';
 
 describe('StopWindow', () => {
   it('should render nothing without a window', () => {
@@ -24,5 +24,25 @@ describe('StopWindow', () => {
     expect(breakAfter({}, 1)).toBe(false);
     render(<BreakNote durationS={1800} />);
     expect(screen.getByText(/Mola · 30 dk/)).toBeInTheDocument();
+  });
+});
+
+describe('CloseDistance', () => {
+  it('should warn only when the stop was closed far from the address', () => {
+    render(<>
+      <CloseDistance stop={{ closedDistanceM: 333, closedFarFromAddress: true }} />
+      <CloseDistance stop={{ closedDistanceM: 2450, closedFarFromAddress: true }} />
+    </>);
+    expect(screen.getByText('Adresten 333 m uzakta kapatıldı')).toHaveClass('warn');
+    expect(screen.getByText('Adresten 2,5 km uzakta kapatıldı')).toBeInTheDocument();
+  });
+
+  it('should render nothing for a nearby or location-less close', () => {
+    const { container } = render(<>
+      <CloseDistance stop={{ closedDistanceM: 40, closedFarFromAddress: false }} />
+      <CloseDistance stop={{ closedDistanceM: null, closedFarFromAddress: null }} />
+      <CloseDistance stop={{}} />
+    </>);
+    expect(container).toBeEmptyDOMElement();
   });
 });

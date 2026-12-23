@@ -26,7 +26,7 @@ export type MyShipment = z.infer<typeof myShipmentSchema>;
 
 export const notificationSchema = z.object({
   id: z.number(),
-  type: z.enum(['ETA', 'ERTELEME', 'DOGRULAMA', 'ROTA_DEGISTI']),
+  type: z.enum(['ETA', 'ERTELEME', 'DOGRULAMA', 'ROTA_DEGISTI', 'YAKLASIYOR']),
   shipmentId: z.number().nullable(),
   payload: z.record(z.string(), z.unknown()).nullable(),
   createdAt: z.string(),

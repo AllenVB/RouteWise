@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { MapView, type LngLat, type MapLine, type MapMarker } from '../../components/map/MapView';
-import { BreakNote, breakAfter, StopWindow } from '../../components/ui/StopWindow';
+import { breakAfter, BreakNote, CloseDistance, StopWindow } from '../../components/ui/StopWindow';
 import { api, ApiError } from '../../lib/apiClient';
 import {
   excludedReasonLabel,
@@ -343,7 +343,7 @@ function StopOrder({ detail }: { detail: RunDetail }) {
           <ol style={{ margin: '4px 0 0', paddingLeft: 20 }}>
             {route.stops.map((s) => (
               <li key={s.id}>
-                {s.addressText ?? s.orderNumber}<StopWindow stop={s} />
+                {s.addressText ?? s.orderNumber}<StopWindow stop={s} /><CloseDistance stop={s} />
                 {breakAfter(route, s.sequenceNo) && <><br /><BreakNote durationS={route.breakDurationS} /></>}
               </li>
             ))}
