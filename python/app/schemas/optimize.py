@@ -26,6 +26,17 @@ class StopIn(CamelModel):
     service_time_s: float = Field(0.0, ge=0)
     priority: int = Field(0, ge=0, le=10,
                           description="Faz 3 amaç fonksiyonunda ceza katsayısıyla kullanılır.")
+    window_start_s: float | None = Field(
+        None, description="Esnek zaman aralığı başı: rotanın çıkışından saniye (yolda yeniden "
+                          "rotalamada negatif olabilir). Dışında varış ceza yazar, olursuz değildir.")
+    window_end_s: float | None = Field(None, description="Esnek zaman aralığı sonu; bkz. windowStartS.")
+
+    @model_validator(mode="after")
+    def _aralik(self) -> StopIn:
+        if (self.window_start_s is not None and self.window_end_s is not None
+                and self.window_start_s >= self.window_end_s):
+            raise ValueError("windowStartS windowEndS'den küçük olmalı")
+        return self
 
 
 MAX_VEHICLES = 50
@@ -45,6 +56,9 @@ class CostParamsIn(CamelModel):
     fuel_price_per_l: float = Field(..., gt=0)
     driver_cost_per_hour: float = Field(..., ge=0)
     priority_penalty: float = Field(0.0, ge=0, description="TL / (öncelik × varış saati).")
+    time_window_penalty: float = Field(0.0, ge=0, description="TL / saat: zaman aralığı dışında kalınan süre.")
+    fairness_penalty: float = Field(
+        0.0, ge=0, description="TL / saat: kuryeler arası vardiya farkı (en uzun - en kısa).")
 
 
 class WarmRouteIn(CamelModel):
@@ -94,6 +108,13 @@ class ProblemRequest(CamelModel):
         "COST", description="Yalnızca ROUTEWISE: COST = en düşük TL maliyet, TIME = gün en erken bitsin (son dönen aracın süresi; eşitlikte toplam süre), "
                             "BALANCED = ikisi birlikte (rakiplerin en iyisine göre yüzde olarak eşit ağırlık). "
                             "Diğer algoritmalar hedeften etkilenmez.")
+    max_stops_per_route: int | None = Field(
+        None, ge=1, description="Adil iş yükü: bir kuryenin en fazla durak sayısı (sert kısıt).")
+    break_at_s: float | None = Field(
+        None, gt=0, description="Mola: teslim bitişi bu saniyeye ulaşan ilk duraktan sonra alınır "
+                                "(çıkıştan; İş Kanunu md. 68: çalışma süresinin ortası). Verilmezse mola yok.")
+    break_duration_s: float | None = Field(
+        None, ge=0, le=4 * 3600, description="Mola süresi; ücretlendirilmez. Boşsa mola yok.")
 
     @property
     def start_node(self) -> int | None:
@@ -123,17 +144,23 @@ class ProblemRequest(CamelModel):
             duration_s=self.matrix.duration_s,
             depot_node_id=self.depot_node_id,
             stops=[Stop(id=s.id, node_id=s.node_id, demand_kg=s.demand_kg,
-                        service_time_s=s.service_time_s, priority=s.priority)
+                        service_time_s=s.service_time_s, priority=s.priority,
+                        window_start_s=s.window_start_s, window_end_s=s.window_end_s)
                    for s in self.stops],
             vehicles=[Vehicle(id=v.id, capacity_kg=v.capacity_kg, fuel_l_per_100km=v.fuel_l_per_100km,
                               fixed_cost_per_day=v.fixed_cost_per_day) for v in self.vehicles],
             costs=None if self.cost_params is None else CostParams(
                 fuel_price_per_l=self.cost_params.fuel_price_per_l,
                 driver_cost_per_hour=self.cost_params.driver_cost_per_hour,
-                priority_penalty=self.cost_params.priority_penalty),
+                priority_penalty=self.cost_params.priority_penalty,
+                time_window_penalty=self.cost_params.time_window_penalty,
+                fairness_penalty=self.cost_params.fairness_penalty),
             max_duration_s=self.max_route_duration_s,
             start_node_id=self.start_node,
             goal=self.goal,
+            max_stops_per_route=self.max_stops_per_route,
+            break_at_s=self.break_at_s,
+            break_s=self.break_duration_s or 0.0,
         )
 
     def anneal_params(self) -> AnnealParams:
@@ -170,6 +197,8 @@ class StopOut(CamelModel):
     arrival_s: float = Field(..., description="Depodan çıkıştan bu durağa varışa geçen süre; ETA'nın temeli.")
     distance_from_prev_m: float
     duration_from_prev_s: float
+    window_offset_s: float | None = Field(
+        None, description="Varışın zaman aralığına göre yeri: negatif erken, pozitif geç, 0 içinde; aralık yoksa null.")
 
 
 class RouteOut(CamelModel):
@@ -180,10 +209,13 @@ class RouteOut(CamelModel):
     total_distance_m: float
     travel_time_s: float
     service_time_s: float
-    total_duration_s: float = Field(..., description="Yol süresi + servis süreleri.")
+    total_duration_s: float = Field(..., description="Yol süresi + servis süreleri + mola.")
     total_load_kg: float
     fuel_l: float
     cost_try: float | None = Field(..., description="Yakıt + sürücü + sabit gider; maliyet modeli yoksa null.")
+    break_after_sequence_no: int | None = Field(
+        None, description="Molanın verildiği durağın sıra numarası; mola yoksa null.")
+    break_duration_s: float = 0.0
 
 
 class SolutionOut(CamelModel):
@@ -196,7 +228,12 @@ class SolutionOut(CamelModel):
     total_fuel_l: float
     total_cost_try: float | None = Field(..., description="Gerçek para: yakıt + sürücü + sabit gider.")
     priority_penalty: float | None = Field(..., description="Amaçtaki ceza terimi; para değildir.")
-    objective: float = Field(..., description="Küçültülen değer: maliyet + ceza; maliyet yoksa mesafe.")
+    time_window_penalty: float | None = Field(None, description="Zaman aralığı cezası; para değildir.")
+    fairness_penalty: float | None = Field(None, description="Adil iş yükü cezası; para değildir.")
+    window_violations: int = Field(0, description="Zaman aralığının dışında varılan durak sayısı.")
+    workload_spread_s: float = Field(
+        0.0, description="Yola çıkan kuryelerin en uzun ve en kısa vardiyası arasındaki fark.")
+    objective: float = Field(..., description="Küçültülen değer: maliyet + cezalar; maliyet yoksa mesafe.")
 
 
 class UnassignedOut(CamelModel):

@@ -1,6 +1,10 @@
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { MapView, type MapMarker } from '../../components/map/MapView';
+import { ApiError } from '../../lib/apiClient';
 import { formatNumber } from '../../lib/format';
-import { useDepots, type Depot } from './api';
+import { useDepots, useUpdateWorkload, type Depot } from './api';
 
 /** Bu doluluğun üstünde depo kırmızı görünür; tam dolunca yeni sipariş başka depoya gider. */
 const HIGH_OCCUPANCY_PCT = 85;
@@ -83,6 +87,61 @@ function DepotCard({ depot: d }: { depot: Depot }) {
           </ul>
         )}
       </div>
+      {d.breakEnabled !== undefined && <WorkloadForm depot={d} />}
     </section>
+  );
+}
+
+const workloadSchema = z.object({
+  /** Boş = sınırsız. */
+  maxStops: z.number().int('Tam sayı olmalı.').min(1, 'En az 1 olmalı.').max(299, 'En fazla 299.').nullable(),
+  breakEnabled: z.boolean(),
+});
+type WorkloadForm = z.infer<typeof workloadSchema>;
+
+/** Boş alan sınır yok demektir; gerisi sayıya çevrilir, doğrulama şemada. */
+const toCount = (v: unknown) => (v === '' || v == null ? null : Number(v));
+
+/**
+ * Adil iş yükü: kurye başına durak sınırı (sert kısıt) ve yasal mola. Mola süresini
+ * kanun çalışma gününden belirler; burada yalnızca açılıp kapatılır.
+ */
+function WorkloadForm({ depot: d }: { depot: Depot }) {
+  const update = useUpdateWorkload(d.id);
+  const form = useForm<WorkloadForm>({
+    resolver: zodResolver(workloadSchema),
+    values: { maxStops: d.maxStopsPerRoute ?? null, breakEnabled: d.breakEnabled ?? true },
+  });
+  const { errors, isDirty } = form.formState;
+
+  function submit(v: WorkloadForm) {
+    update.mutate({ maxStopsPerRoute: v.maxStops, breakEnabled: v.breakEnabled });
+  }
+
+  return (
+    <form className="stack" aria-label={`${d.name} iş yükü`} noValidate onSubmit={form.handleSubmit(submit)}>
+      <span className="muted">Kurye iş yükü</span>
+      <label>
+        Kurye başına en fazla durak <span className="muted">(boş: sınırsız)</span>
+        <input type="number" min="1" step="1" {...form.register('maxStops', { setValueAs: toCount })} />
+        {errors.maxStops && <span className="field-error">{errors.maxStops.message}</span>}
+      </label>
+      {/* Global label sütun düzenindedir; kutucuk metnin yanında dursun. */}
+      <label className="row" style={{ flexDirection: 'row', flexWrap: 'nowrap', gap: 8, fontWeight: 400 }}>
+        <input type="checkbox" {...form.register('breakEnabled')} />
+        Yasal mola (İş Kanunu md. 68){d.breakEnabled && d.breakMinutes ? ` · ${d.breakMinutes} dk, günün ortasında` : ''}
+      </label>
+      <div className="row">
+        <button type="submit" disabled={!isDirty || update.isPending}>
+          {update.isPending ? 'Kaydediliyor…' : 'Kaydet'}
+        </button>
+        {update.isSuccess && !isDirty && <span role="status" className="muted">Kaydedildi · sonraki rotalarda geçerli.</span>}
+      </div>
+      {update.error && (
+        <div role="alert" className="alert danger">
+          {update.error instanceof ApiError ? update.error.message : 'Kaydedilemedi.'}
+        </div>
+      )}
+    </form>
   );
 }

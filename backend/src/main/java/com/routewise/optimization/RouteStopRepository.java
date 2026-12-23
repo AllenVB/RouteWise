@@ -64,4 +64,26 @@ public interface RouteStopRepository extends JpaRepository<RouteStop, Long> {
             ORDER BY s.routeId, s.shipmentId
             """)
     List<Object[]> findOpenDispatchedByAddress(@Param("addressId") Long addressId);
+
+    /**
+     * {@code [addressId, medianServiceS, observations]}: the median of the last
+     * {@code recent} observed service times per address, for addresses with at
+     * least {@code minObservations}. Median, not mean: one stop where the courier
+     * waited for a neighbour must not shift every later plan.
+     */
+    @Query(nativeQuery = true, value = """
+            SELECT x.address_id,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY x.observed_service_s) AS median_s,
+                   count(*) AS n
+            FROM (SELECT sh.address_id, rs.observed_service_s,
+                         row_number() OVER (PARTITION BY sh.address_id ORDER BY rs.actual_arrival DESC, rs.id DESC) AS rn
+                  FROM route_stops rs JOIN shipments sh ON sh.id = rs.shipment_id
+                  WHERE rs.observed_service_s IS NOT NULL AND sh.address_id IN (:addressIds)) x
+            WHERE x.rn <= :recent
+            GROUP BY x.address_id
+            HAVING count(*) >= :minObservations
+            """)
+    List<Object[]> learnedServiceTimes(@Param("addressIds") Collection<Long> addressIds,
+                                       @Param("recent") int recent,
+                                       @Param("minObservations") int minObservations);
 }

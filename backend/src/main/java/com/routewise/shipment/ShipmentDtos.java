@@ -3,6 +3,7 @@ package com.routewise.shipment;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -38,7 +39,20 @@ public final class ShipmentDtos {
             Short priority,
 
             @Min(value = 0, message = "Teslim süresi negatif olamaz.")
-            Integer serviceTimeMin) {}
+            Integer serviceTimeMin,
+
+            /** Esnek teslimat saati aralığı; ikisi birlikte verilir ya da hiç verilmez. */
+            LocalTime timeWindowStart,
+            LocalTime timeWindowEnd) {
+
+        public CreateRequest(Long recipientId, Long addressId, BigDecimal weightKg, Short priority,
+                             Integer serviceTimeMin) {
+            this(recipientId, addressId, weightKg, priority, serviceTimeMin, null, null);
+        }
+    }
+
+    /** Both null clears the window. */
+    public record TimeWindowRequest(LocalTime start, LocalTime end) {}
 
     /** Partial update; null fields are left untouched. */
     public record UpdateRequest(
@@ -65,7 +79,9 @@ public final class ShipmentDtos {
             LocalDate deliveryDate,
             Instant createdAt,
             /** The depot it waits in; null = the central depot (older records). */
-            Long depotId) {}
+            Long depotId,
+            LocalTime timeWindowStart,
+            LocalTime timeWindowEnd) {}
 
     public record RecipientSummary(Long id, String fullName) {}
 

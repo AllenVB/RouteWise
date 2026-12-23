@@ -35,6 +35,14 @@ public class CostParameters {
     @Column(name = "priority_penalty", nullable = false)
     private BigDecimal priorityPenalty;
 
+    /** TL per hour outside a shipment's time window (early or late); objective term, not money. */
+    @Column(name = "time_window_penalty", nullable = false)
+    private BigDecimal timeWindowPenalty = BigDecimal.ZERO;
+
+    /** TL per hour between the longest and the shortest courier shift; objective term, not money. */
+    @Column(name = "fairness_penalty", nullable = false)
+    private BigDecimal fairnessPenalty = BigDecimal.ZERO;
+
     @Column(name = "effective_from", nullable = false)
     private LocalDate effectiveFrom;
 
@@ -48,9 +56,18 @@ public class CostParameters {
         this.effectiveFrom = effectiveFrom;
     }
 
+    public CostParameters(BigDecimal fuelPricePerL, BigDecimal driverCostPerHour, BigDecimal priorityPenalty,
+                          BigDecimal timeWindowPenalty, BigDecimal fairnessPenalty, LocalDate effectiveFrom) {
+        this(fuelPricePerL, driverCostPerHour, priorityPenalty, effectiveFrom);
+        this.timeWindowPenalty = timeWindowPenalty;
+        this.fairnessPenalty = fairnessPenalty;
+    }
+
     public Long getId() { return id; }
     public BigDecimal getFuelPricePerL() { return fuelPricePerL; }
     public BigDecimal getDriverCostPerHour() { return driverCostPerHour; }
     public BigDecimal getPriorityPenalty() { return priorityPenalty; }
+    public BigDecimal getTimeWindowPenalty() { return timeWindowPenalty; }
+    public BigDecimal getFairnessPenalty() { return fairnessPenalty; }
     public LocalDate getEffectiveFrom() { return effectiveFrom; }
 }

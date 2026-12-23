@@ -117,6 +117,7 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | GET | `/shipments/{id}` | F3 | Tek kargo |
 | PATCH | `/shipments/{id}` | F3 | Ağırlık, öncelik, teslim süresi güncelle |
 | DELETE | `/shipments/{id}` | F3 | Planlanmamış kargoyu sil |
+| PUT | `/shipments/{id}/time-window` | F3 | `{start, end}` (`HH:mm`) esnek teslimat saati aralığı; ikisi de `null` ise kaldırılır. Deponun dağıtım saatleri içinde, en az 60 dk (aksi 400 `VALIDATION_FAILED`); kargo sevk edildiyse 409 `ADDRESS_LOCKED`. Sipariş girişinde (`POST /orders`) `timeWindowStart`/`timeWindowEnd` ile de verilir |
 | GET | `/recipients` | F4 | Alıcı arama (`q`) |
 | GET | `/recipients/{id}/addresses` | F4 | Alıcının adresleri + doğrulama durumu |
 | GET | `/addresses?status=` | F5 | Doğrulama kuyruğu |
@@ -137,6 +138,9 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | GET | `/compare/experiments/{id}` | F8 | Durum (`QUEUED`/`RUNNING`/`DONE`/`FAILED`), `completed`/`failed`, `summary` (algoritma başına sapma istatistiği, testler, `claim` cümlesi), `scenarios` (`comparisonId`, `seed`) |
 | GET | `/comparisons/{id}` | F8 | Kaydedilmiş karşılaştırma, hesaplandığı gibi; `level` `PATH` ya da `TOUR` yanıtın biçimini belirler |
 | GET | `/analytics/savings?period=&from=&to=` | F9 | `period=WEEK\|MONTH\|YEAR` (varsayılan MONTH); `from`/`to` verilmezse bugüne kadar 12 hafta / 12 ay / 5 yıl, en fazla 10 yıl. Yalnızca sevk edilmiş planlar, her biri kendi naive baseline'ıyla; `buckets` (dönem başlangıcı/bitişi, plan, teslimat, maliyetler, `savingsTry`, ağırlıklı `savingsPct`, mesafe) ve `total` |
+| GET | `/analytics/eta-accuracy?from=&to=` | F9 | Plan ve gerçek: sevk edilmiş planlarda teslim edilen duraklar. Sapma = kuryenin dokunuşu − (ETA + planlanan teslim süresi), dk; ±15 dk zamanında. `overall`, `couriers` (kurye başına sapma + ölçülen teslim süresi), `byHour` (planlanan varış saatine göre), `windows` (saat aralığına uyum), ölçülen/planlanan teslim süresi ortalamaları. Varsayılan son 30 gün, en fazla 1 yıl |
+| GET | `/depots` | — | Depolar: doluluk, filo, dağıtım saatleri, `maxStopsPerRoute` (null = sınırsız), `breakEnabled`, `breakMinutes` |
+| PUT | `/depots/{id}/workload` | — | `{maxStopsPerRoute (1–299 ya da null), breakEnabled}` adil iş yükü: kurye başına durak sınırı (sert kısıt) ve İş Kanunu md. 68 molası (çalışma günü ≤ 4 sa 15 dk, ≤ 7,5 sa 30 dk, üstü 1 sa; günün ortasında). Bir sonraki optimizasyondan geçerli |
 | GET | `/analytics/export?format=&period=&from=&to=` | F9 | `format=XLSX\|PDF` → dosya (`Content-Disposition: attachment`). Excel 5 sayfa; PDF 3 sayfa (tasarruf, Seviye 1, Seviye 2 deneyi) |
 | GET | `/vehicles` | F6 | Filo (salt okunur, seed) |
 
@@ -169,6 +173,7 @@ oranından (varsayılan %15) fazla pahalılaştırırsa öneri açılır.
 |---|---|---|---|
 | GET | `/me/shipments` | A2 | Alıcının kargoları |
 | GET | `/me/shipments/{id}` | A3 | Kargo detayı + ETA + durum geçmişi |
+| PUT | `/me/shipments/{id}/time-window` | A3 | `{start, end}` — teslimat saatim (sabah/öğle/akşam ya da kaldır). Kurallar firmadakiyle aynı; kargo sevk edildiyse 409 `ADDRESS_LOCKED`, başkasının kargosu 404. Yanıtta `timeWindowEditable` |
 | POST | `/me/shipments/{id}/postpone` | A3 | `{date}` — başka gün gelsin (yarın … +14 gün). Kurye yoldaysa durak rotadan çıkar, rota son kapanan duraktan yeniden hesaplanır |
 | GET | `/me/addresses` | A4 | Alıcının adresleri |
 | POST | `/me/addresses` | A4 | Yeni adres |

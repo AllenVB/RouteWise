@@ -16,6 +16,7 @@ from collections.abc import Sequence
 
 from ..localsearch.state import RouteSet
 from ..model import DEPOT, Problem, Route, Vehicle
+from ..objective import after_service
 from .insertion import insert_cheapest
 
 
@@ -54,24 +55,28 @@ def nearest_neighbor_fleet(problem: Problem, stops: Sequence[int]) -> list[list[
     limit = math.inf if problem.max_duration_s is None else problem.max_duration_s + 1e-6
     order = sorted(range(len(problem.vehicles)), key=lambda k: -problem.vehicles[k].capacity_kg)
 
+    max_stops = math.inf if problem.max_stops_per_route is None else problem.max_stops_per_route
     for k in order:
         cap = problem.vehicles[k].capacity_kg + 1e-6
-        load, clock, current = 0.0, 0.0, DEPOT
+        load, clock, current, rested = 0.0, 0.0, DEPOT, False
 
-        def fits(x: int, load: float, clock: float, current: int, cap: float = cap) -> bool:
-            # Kapasite + o durağa gidip teslim edip depoya dönebilecek zaman
+        def done_at(x: int, clock: float, current: int, rested: bool) -> tuple[float, bool]:
+            return after_service(problem, clock + t[current][x] + svc[x], rested)
+
+        def fits(x: int, load: float, clock: float, current: int, rested: bool, cap: float = cap) -> bool:
+            # Kapasite + o durağa gidip teslim edip (gerekirse mola verip) depoya dönebilecek zaman
             return (load + demand[x] <= cap and math.isfinite(dist[current][x])
-                    and clock + t[current][x] + svc[x] + t[x][DEPOT] <= limit)
+                    and done_at(x, clock, current, rested)[0] + t[x][DEPOT] <= limit)
 
-        while True:
-            cands = [j for j in range(len(remaining)) if fits(remaining[j], load, clock, current)]
+        while len(routes[k]) < max_stops:
+            cands = [j for j in range(len(remaining)) if fits(remaining[j], load, clock, current, rested)]
             if not cands:
                 break
             j = min(cands, key=lambda x: dist[current][remaining[x]])
             nxt = remaining.pop(j)
             routes[k].append(nxt)
             load += demand[nxt]
-            clock += t[current][nxt] + svc[nxt]
+            clock, rested = done_at(nxt, clock, current, rested)
             current = nxt
 
     rs = RouteSet(problem, routes)

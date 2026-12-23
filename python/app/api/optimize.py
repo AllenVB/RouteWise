@@ -23,7 +23,15 @@ from ..schemas.optimize import (
     UnassignedOut,
 )
 from ..vrp.model import Problem, Route, Solution
-from ..vrp.objective import arrival_offsets, route_cost, route_metrics
+from ..vrp.objective import (
+    arrival_offsets,
+    break_after,
+    fairness_money,
+    route_cost,
+    route_metrics,
+    window_offset,
+    workload_spread,
+)
 from ..vrp.solve import InfeasibleError, solve
 
 log = logging.getLogger(__name__)
@@ -65,6 +73,9 @@ def _solution(problem: Problem, sol: Solution) -> SolutionOut:
     costs = [route_cost(problem, r.vehicle, r.stops) for r in sol.routes]
     priced = problem.costs is not None
     total_distance = sum(c.distance_m for c in costs)
+    durations = [c.duration_s for c in costs]
+    fair = fairness_money(problem, durations)
+    violations = sum(1 for r in routes for s in r.stops if s.window_offset_s)
     return SolutionOut(
         algorithm=sol.algorithm,
         routes=routes,
@@ -75,7 +86,11 @@ def _solution(problem: Problem, sol: Solution) -> SolutionOut:
         total_fuel_l=round(sum(c.fuel_l for c in costs), 3),
         total_cost_try=round(sum(c.money_try for c in costs), 2) if priced else None,
         priority_penalty=round(sum(c.penalty for c in costs), 2) if priced else None,
-        objective=round(sum(c.objective for c in costs) if priced else total_distance, 2),
+        time_window_penalty=round(sum(c.window_penalty for c in costs), 2) if priced else None,
+        fairness_penalty=round(fair, 2) if priced else None,
+        window_violations=violations,
+        workload_spread_s=round(workload_spread(durations), 1),
+        objective=round(sum(c.objective for c in costs) + fair if priced else total_distance, 2),
     )
 
 
@@ -83,6 +98,7 @@ def _route(problem: Problem, route: Route) -> RouteOut:
     m = route_metrics(problem, route)
     c = route_cost(problem, route.vehicle, route.stops)
     arrivals = arrival_offsets(problem, route.stops)
+    rest = break_after(problem, route.stops)
     # legs[k] k. durağa varış bacağıdır; son bacak depoya dönüş.
     donus = m.legs[-1] if m.legs else None
     return RouteOut(
@@ -95,6 +111,7 @@ def _route(problem: Problem, route: Route) -> RouteOut:
                 arrival_s=round(arrivals[k - 1], 1),
                 distance_from_prev_m=round(leg.distance_m, 2),
                 duration_from_prev_s=round(leg.duration_s, 1),
+                window_offset_s=_rounded(window_offset(problem, i, arrivals[k - 1])),
             )
             for k, (i, leg) in enumerate(zip(route.stops, m.legs, strict=False), start=1)
         ],
@@ -103,8 +120,14 @@ def _route(problem: Problem, route: Route) -> RouteOut:
         total_distance_m=round(m.distance_m, 2),
         travel_time_s=round(m.travel_s, 1),
         service_time_s=round(m.service_s, 1),
-        total_duration_s=round(m.duration_s, 1),
+        total_duration_s=round(c.duration_s, 1),
         total_load_kg=round(m.load_kg, 2),
         fuel_l=round(c.fuel_l, 3),
         cost_try=round(c.money_try, 2) if problem.costs is not None else None,
+        break_after_sequence_no=None if rest is None else rest + 1,
+        break_duration_s=round(c.break_s, 1),
     )
+
+
+def _rounded(x: float | None) -> float | None:
+    return None if x is None else round(x, 1)

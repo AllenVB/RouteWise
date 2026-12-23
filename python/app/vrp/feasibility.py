@@ -10,7 +10,8 @@ Kısıtlar:
   - sürülebilirlik: her bacakta yol olmalı (matriste inf yok)
   - kapsama: her durak tam olarak bir kez ziyaret edilir
   - filo: her araç en fazla bir rota sürer, yalnızca problemdeki araçlar
-  - çalışma günü: rota süresi (yol + teslim + dönüş) `max_duration_s`'i aşamaz
+  - çalışma günü: rota süresi (yol + teslim + mola + dönüş) `max_duration_s`'i aşamaz
+  - iş yükü: bir rotadaki durak sayısı `max_stops_per_route`'u aşamaz
 """
 
 from __future__ import annotations
@@ -72,6 +73,9 @@ def violations(problem: Problem, solution: Solution, expected: Iterable[int]) ->
         if not capacity_ok(problem, r):
             found.append(f"arac {r.vehicle.id}: yuk {route_load(problem, r):.2f} kg "
                          f"> kapasite {r.vehicle.capacity_kg:.2f} kg")
+        cap = problem.max_stops_per_route
+        if cap is not None and len(r.stops) > cap:
+            found.append(f"arac {r.vehicle.id}: {len(r.stops)} durak > kurye basina en fazla {cap}")
         if not drivable(problem, r):
             found.append(f"arac {r.vehicle.id}: yolu olmayan bacak var")
         elif not duration_ok(problem, r):

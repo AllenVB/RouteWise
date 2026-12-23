@@ -19,6 +19,8 @@ export interface OrderBody {
   deliveryDate: string;
   location: { lat: number; lon: number };
   addressNote?: string;
+  timeWindowStart?: string;
+  timeWindowEnd?: string;
 }
 
 export function useCreateOrder() {

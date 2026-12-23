@@ -67,3 +67,13 @@ export function useCreateShipment() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['shipments'] }),
   });
 }
+
+/** Saat aralığını koyar; ikisi de null ise kaldırır. Kargo kuryeye verildiyse 409. */
+export function useSetTimeWindow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, start, end }: { id: number; start: string | null; end: string | null }) =>
+      api(`/shipments/${id}/time-window`, { method: 'PUT', body: { start, end }, schema: shipmentSchema }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['shipments'] }),
+  });
+}

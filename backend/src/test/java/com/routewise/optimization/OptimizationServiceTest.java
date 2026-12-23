@@ -72,6 +72,7 @@ class OptimizationServiceTest {
     private OptimizationRunRepository runs;
     private PlannedRouteRepository routes;
     private RouteStopRepository stops;
+    private ServiceTimeLearner serviceTimes;
     private OptimizationService service;
 
     private DeliveryPlan plan;
@@ -92,6 +93,7 @@ class OptimizationServiceTest {
         runs = mock(OptimizationRunRepository.class);
         routes = mock(PlannedRouteRepository.class);
         stops = mock(RouteStopRepository.class);
+        serviceTimes = mock(ServiceTimeLearner.class);
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv ->
                 inv.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
@@ -99,7 +101,7 @@ class OptimizationServiceTest {
         service = new OptimizationService(plans, depots, vehicles, shipments, addresses, costs,
                 matrices, optimizer, runs, routes, stops, tx,
                 Clock.fixed(Instant.parse("2026-10-30T05:00:00Z"), ZoneId.of("Europe/Istanbul")),
-                new GoalPolicyProperties(5, 10));
+                new GoalPolicyProperties(5, 10), serviceTimes);
 
         plan = new DeliveryPlan(1L, DAY, 1L);
         ReflectionTestUtils.setField(plan, "id", 88L);
@@ -206,6 +208,35 @@ class OptimizationServiceTest {
 
             assertThat(r.excluded()).extracting(e -> e.shipmentId() + ":" + e.reason())
                     .containsExactly("4:NO_ROAD_NODE");
+        }
+
+        @Test
+        @DisplayName("Saat aralığı açılıştan saniye, öğrenilmiş teslim süresi, mola ve durak sınırı gider")
+        void sendsWindowsLearnedServiceBreakAndCap() {
+            givenDay();
+            Shipment windowed = shipment(1, 31, "2.50", 5);
+            windowed.setTimeWindow(LocalTime.of(9, 0), LocalTime.of(12, 0));
+            when(shipments.findPlannableOnAt(DAY, 1L, true)).thenReturn(List.of(windowed, shipment(2, 32, "5.00", 10)));
+            when(serviceTimes.learned(anyList())).thenReturn(java.util.Map.of(32L, 90));
+            Depot depot = depots.byId(1L);
+            when(depot.breakAtS()).thenReturn(16_200.0);
+            when(depot.breakMinutes()).thenReturn(60);
+            when(depot.getMaxStopsPerRoute()).thenReturn((short) 15);
+            givenOptimizerReturns(solution("GREEDY_NN", 800, 2, 1), solution("NAIVE", 1000, 1, 2));
+
+            service.optimize(88L, null);
+
+            var sent = ArgumentCaptor.forClass(OptimizeRequest.class);
+            verify(optimizer).optimize(sent.capture());
+            OptimizeRequest req = sent.getValue();
+            // Depo 08:00'de açılır: 09:00 = 3600 s, 12:00 = 14400 s.
+            assertThat(req.stops()).extracting(s -> s.windowStartS()).containsExactly(3_600.0, null);
+            assertThat(req.stops()).extracting(s -> s.windowEndS()).containsExactly(14_400.0, null);
+            assertThat(req.stops()).extracting(s -> s.serviceTimeS()).containsExactly(300.0, 90.0);
+            assertThat(req.breakAtS()).isEqualTo(16_200.0);
+            assertThat(req.breakDurationS()).isEqualTo(3_600.0);
+            assertThat(req.maxStopsPerRoute()).isEqualTo(15);
+            assertThat(req.costParams().timeWindowPenalty()).isZero();
         }
 
         @Test

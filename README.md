@@ -45,8 +45,11 @@ kendi günlük planında dağıtır (`/firma/depolar`, Rota sayfasında depo se�
 (`routewise.goal-policy`): 5'in altı en düşük maliyet, 10'un üstü en hızlı (kargolar
 gününde dağıtılsın: son dönen aracın süresi en kısa), arası fiyat/performans (dengeli).
 
-Müşteri bazlı zaman penceresi (VRPTW) kapsam dışıdır: "tüm teslimatlar gün içinde
-bitsin" rota başına tek bir süre üst sınırıdır.
+Müşteri zaman penceresi **esnektir**: firma ya da alıcı sabah/öğle/akşam seçer, pencere
+dışı varış amaç fonksiyonuna TL/saat ceza yazar (sert pencere/VRPTW yok). Depo başına kurye
+başına durak sınırı ve İş Kanunu md. 68 molası, rotalar arası iş yükü farkına ceza ve adres
+bazında öğrenilen teslim süresi de planlamaya girer; "Plan ve gerçek" ekranı ETA'ların
+ne kadar tuttuğunu gösterir.
 
 ### Algoritma
 

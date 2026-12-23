@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayInDepot } from '../../lib/format';
 import { renderAt, signedInAs } from '../../test/render';
 import { apiError, server } from '../../test/server';
@@ -118,6 +118,59 @@ describe('OrdersPage', () => {
     await user.click(screen.getByRole('button', { name: 'Siparişi onayla' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Nokta yola çok uzak.');
+  });
+
+  it('should send the chosen delivery window with the order', async () => {
+    let sent: Record<string, unknown> = {};
+    server.use(http.post('/api/v1/orders', async ({ request }) => {
+      sent = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json(order({ timeWindowStart: '09:00', timeWindowEnd: '12:00' }), { status: 201 });
+    }));
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+    await fill(user);
+    await user.selectOptions(screen.getByLabelText(/Teslimat saati/), 'Sabah 09–12');
+    await user.click(screen.getByRole('button', { name: "Haritada Bandırma'ya tıkla" }));
+    await screen.findByText('Adres: Cumhuriyet Caddesi, Bandırma');
+
+    await user.click(screen.getByRole('button', { name: 'Siparişi onayla' }));
+
+    await screen.findByRole('status');
+    expect(sent).toMatchObject({ timeWindowStart: '09:00', timeWindowEnd: '12:00' });
+    expect(screen.getByLabelText(/Teslimat saati/)).toHaveValue('ANY');
+  });
+
+  it('should change the window of a waiting order and only show it once dispatched', async () => {
+    let put: unknown;
+    listed = [order({ timeWindowStart: '09:00:00', timeWindowEnd: '12:00:00' }),
+      order({ id: 71, orderNumber: 'BND-2026-00071', status: 'PLANLANDI', timeWindowStart: '15:00', timeWindowEnd: '18:00' })];
+    server.use(http.put('/api/v1/shipments/70/time-window', async ({ request }) => {
+      put = await request.json();
+      return HttpResponse.json(order({ timeWindowStart: '15:00', timeWindowEnd: '18:00' }));
+    }));
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+
+    const select = await screen.findByRole('combobox', { name: 'BND-2026-00070 teslimat saati' });
+    expect(select).toHaveValue('MORNING');
+    expect(screen.queryByRole('combobox', { name: 'BND-2026-00071 teslimat saati' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('15:00–18:00')).toBeInTheDocument();
+
+    await user.selectOptions(select, 'Akşam 15–18');
+    await vi.waitFor(() => expect(put).toEqual({ start: '15:00', end: '18:00' }));
+  });
+
+  it('should show why a window was refused', async () => {
+    listed = [order()];
+    server.use(http.put('/api/v1/shipments/70/time-window', () =>
+      HttpResponse.json(apiError('VALIDATION_FAILED', 'Saat aralığı deponun dağıtım saatleri (09:00–17:00) içinde olmalı.'),
+        { status: 400 })));
+    const user = userEvent.setup();
+    renderAt('/firma/siparisler', <OrdersPage />);
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'BND-2026-00070 teslimat saati' }), 'Akşam 15–18');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('09:00–17:00');
   });
 
   it('should show an empty day', async () => {

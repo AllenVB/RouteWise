@@ -2,6 +2,7 @@ package com.routewise.order;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -18,6 +19,7 @@ import com.routewise.address.AddressDtos.Coordinate;
  *
  * @param phone       isteğe bağlı; aynı telefonla gelen sipariş aynı müşteriye yazılır
  * @param addressNote isteğe bağlı (bina, daire); yoksa adres sokak adından oluşur
+ * @param timeWindowStart isteğe bağlı esnek teslimat saati aralığı; bitişle birlikte verilir
  */
 public record OrderRequest(
         @NotBlank(message = "Müşteri adı gerekli.")
@@ -40,4 +42,13 @@ public record OrderRequest(
         Coordinate location,
 
         @Size(max = 200, message = "Adres notu en fazla 200 karakter olabilir.")
-        String addressNote) {}
+        String addressNote,
+
+        LocalTime timeWindowStart,
+        LocalTime timeWindowEnd) {
+
+    public OrderRequest(String customerName, String phone, BigDecimal weightKg, LocalDate deliveryDate,
+                        Coordinate location, String addressNote) {
+        this(customerName, phone, weightKg, deliveryDate, location, addressNote, null, null);
+    }
+}

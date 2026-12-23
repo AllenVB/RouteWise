@@ -270,3 +270,53 @@ def test_workday_limit_counts_from_start_node():
 
 def test_start_node_missing_from_matrix_is_422():
     assert post(istek(startNodeId=99)).status_code == 422
+
+
+# --- kurye iş yükü ve esnek zaman aralığı ---
+
+FIYAT = {"fuelPricePerL": 44.0, "driverCostPerHour": 0.0}
+
+
+def test_window_offset_and_penalty_are_reported():
+    # NN sırası 502 (10 s), 503 (30 s), 501 (50 s); 502'nin aralığı 5. saniyede bitiyor.
+    govde = istek(costParams={**FIYAT, "timeWindowPenalty": 3600.0})
+    govde["stops"][1]["windowEndS"] = 5.0
+    sonuc = post(govde).json()["result"]
+    duraklar = {s["stopId"]: s for s in sonuc["routes"][0]["stops"]}
+    assert duraklar[502]["windowOffsetS"] == 5.0
+    assert duraklar[501]["windowOffsetS"] is None
+    assert sonuc["windowViolations"] == 1
+    assert sonuc["timeWindowPenalty"] == 5.0          # 3600 TL/sa × 5 s
+
+
+def test_break_shifts_later_arrivals_and_is_reported():
+    # 503'te teslim 30 s'de biter (>= 20): 100 s mola; 501'e 150 s'de varılır.
+    r = post(istek(breakAtS=20, breakDurationS=100)).json()["result"]["routes"][0]
+    assert r["breakAfterSequenceNo"] == 2
+    assert r["breakDurationS"] == 100.0
+    assert [s["arrivalS"] for s in r["stops"]] == [10.0, 30.0, 150.0]
+    assert r["totalDurationS"] == 200.0
+
+
+def test_stop_cap_is_hard():
+    uc_arac = [{"id": k, "capacityKg": 100.0} for k in (1, 2, 3)]
+    rotalar = post(istek(vehicles=uc_arac, maxStopsPerRoute=1)).json()["result"]["routes"]
+    assert max(len(r["stops"]) for r in rotalar) == 1
+    cevap = post(istek(maxStopsPerRoute=2))
+    assert cevap.status_code == 409
+    assert cevap.json()["detail"]["code"] == "NO_FEASIBLE_SOLUTION"
+
+
+def test_fairness_spread_is_reported():
+    uc_arac = [{"id": k, "capacityKg": 100.0} for k in (1, 2, 3)]
+    sonuc = post(istek(vehicles=uc_arac, maxStopsPerRoute=1,
+                       costParams={**FIYAT, "fairnessPenalty": 3600.0})).json()["result"]
+    # Vardiyalar 20, 60, 100 s: fark 80 s -> 80 TL ceza.
+    assert sonuc["workloadSpreadS"] == 80.0
+    assert sonuc["fairnessPenalty"] == 80.0
+
+
+def test_window_start_after_end_is_422():
+    govde = istek()
+    govde["stops"][0].update(windowStartS=100.0, windowEndS=50.0)
+    assert post(govde).status_code == 422

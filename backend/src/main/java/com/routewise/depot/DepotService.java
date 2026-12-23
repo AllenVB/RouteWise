@@ -78,6 +78,23 @@ public class DepotService {
         return all;
     }
 
+    /**
+     * Fair-workload settings of a depot: the stop cap per courier (null removes it) and
+     * the statutory break. They apply from the next optimization; dispatched routes keep theirs.
+     */
+    @Transactional
+    public Depot updateWorkload(Long id, Short maxStopsPerRoute, boolean breakEnabled) {
+        Depot depot = depots.findById(id).orElseThrow(() -> ApiException.notFound("Depo"));
+        try {
+            depot.setWorkload(maxStopsPerRoute, breakEnabled);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, e.getMessage());
+        }
+        log.info("depo '{}' is yuku: kurye basina en fazla {} durak, mola {}", depot.getName(),
+                maxStopsPerRoute == null ? "sinirsiz" : maxStopsPerRoute, breakEnabled ? "acik" : "kapali");
+        return depot;
+    }
+
     /** {@code null} means the central depot, as for records from before there were several. */
     @Transactional
     public Depot byIdOrPrimary(Long id) {

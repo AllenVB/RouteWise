@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -23,12 +23,12 @@ const change = (id: number, extra: object = {}) => ({
 });
 const changes = (list: object[], recomputing = false) => ({ routeId: 7, recomputing, changes: list });
 
-const route = (stops: object[]) => ({
+const route = (stops: object[], extra: object = {}) => ({
   run: { runId: 50, planId: 4, algorithm: 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 12000,
     totalDurationS: 3600, totalCostTry: 300, totalFuelL: 1, randomSeed: 7 },
   depot: { name: 'Bandırma Şube', lat: 40.3521, lon: 27.9767 },
   routes: [{ id: 7, vehicleId: 3, plate: '10 ABC 003', totalDistanceM: 12000, totalDurationS: 3600, totalLoadKg: 10,
-    totalFuelL: 1, totalCostTry: 300, stops, geometry: null }],
+    totalFuelL: 1, totalCostTry: 300, stops, geometry: null, ...extra }],
   geometryAvailable: false,
 });
 
@@ -45,6 +45,22 @@ describe('courier screens', () => {
       renderAt('/kurye', <CourierRoutePage />);
 
       expect(await screen.findByText(/Bugün sana sevk edilmiş bir rota yok/)).toBeInTheDocument();
+    });
+
+    it('should show delivery windows and the planned break', async () => {
+      server.use(http.get('/api/v1/courier/route', () => HttpResponse.json(route([
+        stop(1, 1, 'BEKLEMEDE', { timeWindowStart: '09:00:00', timeWindowEnd: '12:00:00', windowOffsetMin: 0 }),
+        stop(2, 2, 'BEKLEMEDE', { timeWindowStart: '09:00', timeWindowEnd: '10:00', windowOffsetMin: 25 }),
+        stop(3, 3, 'BEKLEMEDE'),
+      ], { breakAfterSeq: 2, breakDurationS: 3600 }))));
+      renderAt('/kurye', <CourierRoutePage />);
+
+      const list = await screen.findByRole('region', { name: 'Duraklar' });
+      expect(within(list).getByText('09:00–12:00')).toBeInTheDocument();
+      expect(within(list).getByText('09:00–10:00 · 25 dk geç')).toHaveClass('warn');
+      const items = within(list).getAllByRole('listitem');
+      expect(items.map((li) => li.textContent?.includes('Mola'))).toEqual([false, false, true, false]);
+      expect(items[2]).toHaveTextContent('Mola · 1 sa 0 dk');
     });
 
     it('should feature the first open stop and show progress', async () => {

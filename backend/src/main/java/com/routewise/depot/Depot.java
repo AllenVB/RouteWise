@@ -48,6 +48,14 @@ public class Depot {
     @Column(name = "capacity_kg", nullable = false)
     private BigDecimal capacityKg;
 
+    /** Adil iş yükü: bir kuryenin en fazla durak sayısı; null = sınır yok. */
+    @Column(name = "max_stops_per_route")
+    private Short maxStopsPerRoute;
+
+    /** İş Kanunu md. 68 ara dinlenmesi rotalara eklensin mi. */
+    @Column(name = "break_enabled", nullable = false)
+    private boolean breakEnabled = true;
+
     protected Depot() {}
 
     /** Visible for tests; production depots come from the seed. */
@@ -72,6 +80,36 @@ public class Depot {
         this.snappedNodeId = nodeId;
     }
 
+    /** Firma ayarı: durak sınırı (null kaldırır) ve mola. */
+    void setWorkload(Short maxStopsPerRoute, boolean breakEnabled) {
+        if (maxStopsPerRoute != null && maxStopsPerRoute < 1) {
+            throw new IllegalArgumentException("Durak sınırı en az 1 olmalı.");
+        }
+        this.maxStopsPerRoute = maxStopsPerRoute;
+        this.breakEnabled = breakEnabled;
+    }
+
+    /**
+     * Ara dinlenme süresi, İş Kanunu md. 68'e göre çalışma gününün uzunluğundan:
+     * 4 saat veya daha kısa 15 dk, 4 – 7,5 saat 30 dk, 7,5 saatten uzun 1 saat.
+     * Mola kapalıysa 0.
+     */
+    public int breakMinutes() {
+        if (!breakEnabled) {
+            return 0;
+        }
+        int day = maxRouteDurationMin;
+        return day <= 240 ? 15 : day <= 450 ? 30 : 60;
+    }
+
+    /**
+     * Molanın zamanı, rotanın çıkışından saniye: kanun ara dinlenmeyi "çalışma süresinin
+     * ortalama bir zamanında" ister. Mola kapalıysa null.
+     */
+    public Double breakAtS() {
+        return breakMinutes() == 0 ? null : maxRouteDurationMin * 60 / 2.0;
+    }
+
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getAddressText() { return addressText; }
@@ -81,4 +119,6 @@ public class Depot {
     public LocalTime getClosingTime() { return closingTime; }
     public Integer getMaxRouteDurationMin() { return maxRouteDurationMin; }
     public BigDecimal getCapacityKg() { return capacityKg; }
+    public Short getMaxStopsPerRoute() { return maxStopsPerRoute; }
+    public boolean isBreakEnabled() { return breakEnabled; }
 }

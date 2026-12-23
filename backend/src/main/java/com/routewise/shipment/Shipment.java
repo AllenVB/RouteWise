@@ -3,6 +3,7 @@ package com.routewise.shipment;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -55,6 +56,16 @@ public class Shipment {
     @Column(name = "delivery_date")
     private LocalDate deliveryDate;
 
+    /**
+     * Esnek teslimat saati aralığı (depo saat diliminde). İkisi birlikte dolu ya da boş;
+     * optimizer dışında kalınan süreyi cezalandırır, rotayı olursuz saymaz.
+     */
+    @Column(name = "time_window_start")
+    private LocalTime timeWindowStart;
+
+    @Column(name = "time_window_end")
+    private LocalTime timeWindowEnd;
+
     /** The depot the shipment waits in and is delivered from; null = the central depot. */
     @Column(name = "depot_id")
     private Long depotId;
@@ -102,6 +113,27 @@ public class Shipment {
     public LocalDate getDeliveryDate() { return deliveryDate; }
     public LocalDate getPostponedTo() { return postponedTo; }
     public Instant getCreatedAt() { return createdAt; }
+    public LocalTime getTimeWindowStart() { return timeWindowStart; }
+    public LocalTime getTimeWindowEnd() { return timeWindowEnd; }
+
+    /** Kurye kargoyu almadan (sevkten) önce saat aralığı değiştirilebilir. */
+    public boolean isTimeWindowEditable() {
+        return status == ShipmentStatus.BEKLEMEDE || status == ShipmentStatus.ERTELENDI;
+    }
+
+    /**
+     * Saat aralığını koyar ya da ikisi de null ise kaldırır.
+     *
+     * @throws IllegalArgumentException yalnızca biri verildiyse ya da başlangıç bitişten önce değilse
+     */
+    public void setTimeWindow(LocalTime start, LocalTime end) {
+        if ((start == null) != (end == null) || (start != null && !start.isBefore(end))) {
+            throw new IllegalArgumentException("Saat aralığının başı sonundan önce olmalı.");
+        }
+        this.timeWindowStart = start;
+        this.timeWindowEnd = end;
+        this.updatedAt = Instant.now();
+    }
 
     /** Partial update of the fields the company may change while planning. */
     public void update(BigDecimal weightKg, Short priority, Integer serviceTimeMin) {

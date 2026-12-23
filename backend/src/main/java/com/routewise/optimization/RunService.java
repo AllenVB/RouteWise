@@ -1,5 +1,6 @@
 package com.routewise.optimization;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -57,12 +58,14 @@ public class RunService {
     private final OptimizerClient optimizer;
     private final RecipientRepository recipients;
     private final UserRepository users;
+    private final Clock clock;
 
     public RunService(OptimizationRunRepository runs, PlannedRouteRepository routes,
                       RouteStopRepository stops, DeliveryPlanRepository plans,
                       ShipmentRepository shipments, AddressRepository addresses,
                       VehicleRepository vehicles, DepotService depots, OptimizerClient optimizer,
-                      RecipientRepository recipients, UserRepository users) {
+                      RecipientRepository recipients, UserRepository users, Clock clock) {
+        this.clock = clock;
         this.runs = runs;
         this.routes = routes;
         this.stops = stops;
@@ -165,7 +168,7 @@ public class RunService {
                     r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalLoadKg(),
                     r.getTotalFuelL(), r.getTotalCostTry(),
                     rs.stream().map(s -> stopDetail(s, shipmentById, addressById, people)).toList(),
-                    geometry));
+                    geometry, r.getBreakAfterSeq(), r.getBreakDurationS()));
         }
 
         Integer makespan = runRoutes.stream().map(PlannedRoute::getTotalDurationS)
@@ -194,7 +197,7 @@ public class RunService {
         return LineString.of(line);
     }
 
-    private static StopDetail stopDetail(RouteStop s, Map<Long, Shipment> shipments,
+    private StopDetail stopDetail(RouteStop s, Map<Long, Shipment> shipments,
                                          Map<Long, Address> addresses, Map<Long, User> recipientUsers) {
         Shipment sh = shipments.get(s.getShipmentId());
         Address a = sh == null ? null : addresses.get(sh.getAddressId());
@@ -206,7 +209,10 @@ public class RunService {
                 a == null ? null : Points.lonOf(a.getLocation()),
                 s.getDistanceFromPrevM(), s.getDurationFromPrevS(), s.getEta(), s.getStatus(),
                 u == null ? null : u.getFullName(), u == null ? null : u.getPhone(),
-                s.getActualArrival(), s.getFailureReason());
+                s.getActualArrival(), s.getFailureReason(),
+                sh == null ? null : sh.getTimeWindowStart(), sh == null ? null : sh.getTimeWindowEnd(),
+                sh == null ? null : StopTiming.windowOffsetMin(s.getEta(), sh.getTimeWindowStart(),
+                        sh.getTimeWindowEnd(), clock.getZone()));
     }
 
     /** recipientId -> o alıcının kullanıcı kaydı (ad, telefon); kurye alıcıyı arayabilsin. */

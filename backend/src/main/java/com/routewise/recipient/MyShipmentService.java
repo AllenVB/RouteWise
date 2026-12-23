@@ -3,6 +3,7 @@ package com.routewise.recipient;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import com.routewise.optimization.RouteStopRepository;
 import com.routewise.shipment.Shipment;
 import com.routewise.shipment.ShipmentRepository;
 import com.routewise.shipment.ShipmentStatus;
+import com.routewise.shipment.TimeWindowService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,9 +36,12 @@ public class MyShipmentService {
     private final ShipmentRepository shipments;
     private final AddressRepository addresses;
     private final RouteStopRepository stops;
+    private final TimeWindowService timeWindows;
 
     public MyShipmentService(RecipientRepository recipients, ShipmentRepository shipments,
-                             AddressRepository addresses, RouteStopRepository stops) {
+                             AddressRepository addresses, RouteStopRepository stops,
+                             TimeWindowService timeWindows) {
+        this.timeWindows = timeWindows;
         this.recipients = recipients;
         this.shipments = shipments;
         this.addresses = addresses;
@@ -47,6 +52,7 @@ public class MyShipmentService {
      * @param eta           planned arrival on the latest dispatched route; null before dispatch
      * @param stopStatus    BEKLEMEDE · TESLIM_EDILDI · ULASILAMADI on that route
      * @param failureReason the courier's note when the stop failed
+     * @param timeWindowEditable the recipient may still choose a delivery window (not yet with a courier)
      */
     public record MyShipment(
             Long id,
@@ -59,7 +65,10 @@ public class MyShipmentService {
             Instant eta,
             String stopStatus,
             Instant actualArrival,
-            String failureReason) {}
+            String failureReason,
+            LocalTime timeWindowStart,
+            LocalTime timeWindowEnd,
+            boolean timeWindowEditable) {}
 
     @Transactional(readOnly = true)
     public List<MyShipment> list(Long userId) {
@@ -72,6 +81,17 @@ public class MyShipmentService {
         Shipment s = shipments.findById(shipmentId)
                 .filter(x -> x.getRecipientId().equals(recipientId))
                 .orElseThrow(() -> ApiException.notFound("Kargo"));
+        return view(List.of(s)).get(0);
+    }
+
+    /** The recipient picks (or clears) a delivery window for their own shipment. */
+    @Transactional
+    public MyShipment setTimeWindow(Long userId, Long shipmentId, LocalTime start, LocalTime end) {
+        Long recipientId = recipientIdOf(userId);
+        Shipment s = shipments.findById(shipmentId)
+                .filter(x -> x.getRecipientId().equals(recipientId))
+                .orElseThrow(() -> ApiException.notFound("Kargo"));
+        timeWindows.apply(s, start, end);
         return view(List.of(s)).get(0);
     }
 
@@ -98,7 +118,8 @@ public class MyShipmentService {
             return new MyShipment(s.getId(), s.getOrderNumber(), s.getStatus(),
                     a == null ? null : a.getAddressText(), s.getWeightKg(), s.getCreatedAt(), s.getPostponedTo(),
                     rs == null ? null : rs.getEta(), rs == null ? null : rs.getStatus(),
-                    rs == null ? null : rs.getActualArrival(), rs == null ? null : rs.getFailureReason());
+                    rs == null ? null : rs.getActualArrival(), rs == null ? null : rs.getFailureReason(),
+                    s.getTimeWindowStart(), s.getTimeWindowEnd(), s.isTimeWindowEditable());
         }).toList();
     }
 }

@@ -18,6 +18,7 @@ import com.routewise.optimization.RouteStopRepository;
 import com.routewise.optimization.RunDtos.RunDetail;
 import com.routewise.optimization.RunDtos.StopDetail;
 import com.routewise.optimization.RunService;
+import com.routewise.optimization.ServiceTimeLearner;
 import com.routewise.plan.RouteCompletion;
 import com.routewise.shipment.Shipment;
 import com.routewise.shipment.ShipmentRepository;
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  * one completes the route, and the last route completes the plan. A failed
  * stop's shipment goes back to the pool to be planned on another day.
  * The courier's position is "the last closed stop" — no live GPS (architecture §4).
+ * A delivery also records how long it took at the door ({@link ServiceTimeLearner}).
  */
 @Service
 public class CourierService {
@@ -51,10 +53,13 @@ public class CourierService {
     private final RunService runService;
     private final RouteCompletion completion;
     private final Clock clock;
+    private final ServiceTimeLearner serviceTimes;
 
     public CourierService(CourierRepository couriers, PlannedRouteRepository routes,
                           RouteStopRepository stops, ShipmentRepository shipments,
-                          RunService runService, RouteCompletion completion, Clock clock) {
+                          RunService runService, RouteCompletion completion, Clock clock,
+                          ServiceTimeLearner serviceTimes) {
+        this.serviceTimes = serviceTimes;
         this.couriers = couriers;
         this.routes = routes;
         this.stops = stops;
@@ -95,14 +100,14 @@ public class CourierService {
 
     @Transactional
     public StopDetail deliver(Long courierId, Long stopId) {
-        Closed c = close(courierId, stopId, (stop, now) -> stop.deliver(now), Shipment::markDelivered);
+        Closed c = close(courierId, stopId, true, (stop, now) -> stop.deliver(now), Shipment::markDelivered);
         log.info("durak {} teslim edildi (kurye {}, rota {})", stopId, courierId, c.routeId());
         return detailAfterClose(c);
     }
 
     @Transactional
     public StopDetail fail(Long courierId, Long stopId, String reason) {
-        Closed c = close(courierId, stopId, (stop, now) -> stop.fail(now, reason), Shipment::returnToPool);
+        Closed c = close(courierId, stopId, false, (stop, now) -> stop.fail(now, reason), Shipment::returnToPool);
         log.info("durak {} ulasilamadi (kurye {}, rota {}): {}", stopId, courierId, c.routeId(), reason);
         return detailAfterClose(c);
     }
@@ -114,7 +119,8 @@ public class CourierService {
         void apply(RouteStop stop, Instant now);
     }
 
-    private Closed close(Long courierId, Long stopId, StopAction onStop,
+    /** @param delivered a delivery: the time at the door is observed (a failed stop says nothing about it) */
+    private Closed close(Long courierId, Long stopId, boolean delivered, StopAction onStop,
                          Consumer<Shipment> onShipment) {
         // Önce rota kilidi, sonra durak: kilitten önce okunan durak bu transaction'da
         // önbellekte kalır ve eşzamanlı ikinci dokunuş kapanmış durağı açık görürdü.
@@ -137,6 +143,9 @@ public class CourierService {
             // Rota yola çıktı: henüz kapanmamış durakların kargoları artık yolda.
             all.stream().filter(RouteStop::isOpen)
                     .forEach(s -> byId.get(s.getShipmentId()).markOnRoute());
+        }
+        if (delivered) {
+            serviceTimes.observe(route, stop, all, now);
         }
         onStop.apply(stop, now);
         onShipment.accept(byId.get(stop.getShipmentId()));

@@ -17,6 +17,7 @@ from collections.abc import Sequence
 
 from ..localsearch.state import RouteSet
 from ..model import DEPOT, Problem, Route, Vehicle
+from ..objective import after_service
 from .insertion import insert_cheapest
 
 
@@ -30,19 +31,24 @@ def naive_fleet(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
     """Araç sırasıyla hizalı rotalar; yükü ve süresi sığan ilk araç."""
     routes: list[list[int]] = [[] for _ in problem.vehicles]
     load = [0.0] * len(problem.vehicles)
-    clock = [0.0] * len(problem.vehicles)       # son durakta teslim bitişi (dönüş hariç)
+    clock = [0.0] * len(problem.vehicles)       # son durakta teslim bitişi (dönüş hariç, mola dahil)
+    rested = [False] * len(problem.vehicles)
     demand, t, svc = problem.demand, problem.dur_rows, problem.service
     limit = problem.max_duration_s
+    cap = problem.max_stops_per_route
     leftovers: list[int] = []
     for i in stops:
         for k, v in enumerate(problem.vehicles):
+            if cap is not None and len(routes[k]) >= cap:
+                continue
             last = routes[k][-1] if routes[k] else DEPOT
-            arrive_done = clock[k] + t[last][i] + svc[i]
+            arrive_done, took = after_service(problem, clock[k] + t[last][i] + svc[i], rested[k])
             fits_time = limit is None or arrive_done + t[i][DEPOT] <= limit + 1e-6
             if load[k] + demand[i] <= v.capacity_kg + 1e-6 and fits_time:
                 routes[k].append(i)
                 load[k] += demand[i]
                 clock[k] = arrive_done
+                rested[k] = took
                 break
         else:
             leftovers.append(i)

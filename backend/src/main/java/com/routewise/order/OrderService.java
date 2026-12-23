@@ -16,6 +16,7 @@ import com.routewise.recipient.RecipientRepository;
 import com.routewise.shipment.OrderNumberGenerator;
 import com.routewise.shipment.Shipment;
 import com.routewise.shipment.ShipmentRepository;
+import com.routewise.shipment.TimeWindowService;
 import com.routewise.user.Role;
 import com.routewise.user.User;
 import com.routewise.user.UserRepository;
@@ -49,10 +50,13 @@ public class OrderService {
     private final PasswordEncoder passwords;
     private final Clock clock;
     private final DepotAssigner depots;
+    private final TimeWindowService timeWindows;
 
     public OrderService(UserRepository users, RecipientRepository recipients, AddressService addresses,
                         ShipmentRepository shipments, OrderNumberGenerator orderNumbers,
-                        PasswordEncoder passwords, Clock clock, DepotAssigner depots) {
+                        PasswordEncoder passwords, Clock clock, DepotAssigner depots,
+                        TimeWindowService timeWindows) {
+        this.timeWindows = timeWindows;
         this.depots = depots;
         this.users = users;
         this.recipients = recipients;
@@ -86,6 +90,8 @@ public class OrderService {
         Shipment shipment = new Shipment(orderNumbers.next(), recipientId, address.getId(),
                 req.weightKg(), req.deliveryDate());
         shipment.assignTo(depot.getId());
+        // Geçersiz aralık tüm siparişi geri alır (transaction): yarım müşteri kaydı kalmaz.
+        timeWindows.apply(shipment, req.timeWindowStart(), req.timeWindowEnd());
         Shipment saved = shipments.save(shipment);
         log.info("siparis olusturuldu: {} ({}) -> {}", saved.getOrderNumber(), req.deliveryDate(), depot.getName());
         return saved;

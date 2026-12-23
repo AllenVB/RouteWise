@@ -71,6 +71,9 @@ export const shipmentSchema = z.object({
   createdAt: z.string(),
   /** Kargonun beklediği ve dağıtılacağı depo; eski kayıtlarda yok (merkez). */
   depotId: z.number().nullable().optional(),
+  /** Esnek teslimat saati aralığı ("HH:mm[:ss]"); yoksa günün her saati. */
+  timeWindowStart: z.string().nullable().optional(),
+  timeWindowEnd: z.string().nullable().optional(),
 });
 export type Shipment = z.infer<typeof shipmentSchema>;
 
@@ -205,6 +208,10 @@ export const stopDetailSchema = z.object({
   recipientPhone: z.string().nullable(),
   actualArrival: z.string().nullable(),
   failureReason: z.string().nullable(),
+  timeWindowStart: z.string().nullable().optional(),
+  timeWindowEnd: z.string().nullable().optional(),
+  /** Planlanan varış aralığa göre, dakika: eksi erken, artı geç, 0 içeride; aralık yoksa null. */
+  windowOffsetMin: z.number().nullable().optional(),
 });
 export type StopDetail = z.infer<typeof stopDetailSchema>;
 
@@ -231,6 +238,9 @@ export const runDetailSchema = z.object({
     totalCostTry: z.number().nullable(),
     stops: z.array(stopDetailSchema),
     geometry: z.object({ type: z.literal('LineString'), coordinates: z.array(positionSchema) }).nullable(),
+    /** Kuryenin yasal molayı bu duraktan sonra vermesi planlandı; yoksa null. */
+    breakAfterSeq: z.number().nullable().optional(),
+    breakDurationS: z.number().nullable().optional(),
   })),
   geometryAvailable: z.boolean(),
 });

@@ -1,6 +1,7 @@
 package com.routewise.recipient;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 import com.routewise.auth.AuthenticatedUser;
@@ -16,6 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,6 +37,9 @@ public class MyShipmentController {
 
     public record PostponeRequest(@NotNull LocalDate date) {}
 
+    /** Both null: any time of the day. */
+    public record TimeWindowRequest(LocalTime start, LocalTime end) {}
+
     @GetMapping
     @Operation(summary = "Kargolarım", description = "Yeniden eskiye; sevk edildiyse tahmini teslim saatiyle.")
     public List<MyShipment> list(@AuthenticationPrincipal AuthenticatedUser caller) {
@@ -45,6 +50,16 @@ public class MyShipmentController {
     @Operation(summary = "Kargo detayı", description = "Başkasının kargosu 404 — var olduğu sızdırılmaz.")
     public MyShipment get(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser caller) {
         return service.get(caller.id(), id);
+    }
+
+    @PutMapping("/{id}/time-window")
+    @Operation(summary = "Teslimat saatim",
+            description = "Alıcı kargosu için saat aralığı seçer ya da kaldırır (ikisi de boş). Planlama bu "
+                    + "aralığa uymaya çalışır; garanti değildir. Kurye kargoyu aldıysa 409 ADDRESS_LOCKED; "
+                    + "başkasının kargosu 404.")
+    public MyShipment setTimeWindow(@PathVariable Long id, @RequestBody TimeWindowRequest body,
+                                    @AuthenticationPrincipal AuthenticatedUser caller) {
+        return service.setTimeWindow(caller.id(), id, body.start(), body.end());
     }
 
     @PostMapping("/{id}/postpone")

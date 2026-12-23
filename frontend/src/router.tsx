@@ -17,6 +17,8 @@ const verification = () =>
 const planning = () => import('./features/planning/PlanningPage').then((m) => ({ Component: m.PlanningPage }));
 // Karşılaştırma ekranı harita ve Recharts taşır; yalnızca açıldığında indirilir.
 const savings = () => import('./features/analytics/SavingsPage').then((m) => ({ Component: m.SavingsPage }));
+const etaAccuracy = () =>
+  import('./features/analytics/EtaAccuracyPage').then((m) => ({ Component: m.EtaAccuracyPage }));
 const comparison = () =>
   import('./features/comparison/ComparisonPage').then((m) => ({ Component: m.ComparisonPage }));
 const orders = () => import('./features/orders/OrdersPage').then((m) => ({ Component: m.OrdersPage }));
@@ -37,6 +39,7 @@ const companyNav: NavItem[] = [
   { to: '/firma/siparisler', label: 'Siparişler' },
   { to: '/firma/rota', label: 'Rota' },
   { to: '/firma/depolar', label: 'Depolar' },
+  { to: '/firma/plan-gercek', label: 'Plan ve gerçek' },
   { to: '/firma/depo-transfer', label: 'Depo transfer' },
   { to: '/firma/algoritma', label: 'Algoritma' },
 ];
@@ -60,6 +63,7 @@ export const router = createBrowserRouter([
       { path: 'planlama', lazy: planning, hydrateFallbackElement: loading },
       { path: 'karsilastirma', lazy: comparison, hydrateFallbackElement: loading },
       { path: 'raporlar', lazy: savings, hydrateFallbackElement: loading },
+      { path: 'plan-gercek', lazy: etaAccuracy, hydrateFallbackElement: loading },
     ],
   },
   {

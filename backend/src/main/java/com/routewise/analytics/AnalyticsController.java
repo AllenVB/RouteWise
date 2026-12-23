@@ -6,6 +6,7 @@ import com.routewise.analytics.AnalyticsService.Format;
 import com.routewise.analytics.AnalyticsService.Period;
 import com.routewise.analytics.AnalyticsService.Report;
 import com.routewise.analytics.AnalyticsService.Savings;
+import com.routewise.analytics.EtaAccuracyService.EtaAccuracy;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,13 +23,26 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/analytics")
-@Tag(name = "Analiz", description = "Tasarruf raporları (F9)")
+@Tag(name = "Analiz", description = "Tasarruf raporları (F9) ve plan–gerçek karşılaştırması")
 public class AnalyticsController {
 
     private final AnalyticsService service;
+    private final EtaAccuracyService etaAccuracy;
 
-    public AnalyticsController(AnalyticsService service) {
+    public AnalyticsController(AnalyticsService service, EtaAccuracyService etaAccuracy) {
         this.service = service;
+        this.etaAccuracy = etaAccuracy;
+    }
+
+    @GetMapping("/eta-accuracy")
+    @Operation(summary = "Plan ve gerçek",
+            description = "Sevk edilmiş planlarda teslim edilen duraklar: planlanan kapanış (ETA + planlanan teslim "
+                    + "süresi) ile kuryenin dokunuşu arasındaki sapma, ±15 dk zamanında sayılır. Kurye ve saat "
+                    + "bazında kırılım, saat aralığına uyum ve gözlenen teslim süreleri. Varsayılan son 30 gün.")
+    public EtaAccuracy etaAccuracy(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return etaAccuracy.report(from, to);
     }
 
     @GetMapping("/savings")

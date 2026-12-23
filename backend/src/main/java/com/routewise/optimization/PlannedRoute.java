@@ -46,6 +46,13 @@ public class PlannedRoute {
     @Column(nullable = false)
     private String status = "PLANLANDI";
 
+    /** Molanın verildiği durağın sıra numarası; mola yoksa null. */
+    @Column(name = "break_after_seq")
+    private Short breakAfterSeq;
+
+    @Column(name = "break_duration_s")
+    private Integer breakDurationS;
+
     @Column(name = "started_at")
     private Instant startedAt;
 
@@ -90,6 +97,14 @@ public class PlannedRoute {
         this.courierId = courierId;
     }
 
+    /** Mola planı: optimize ve yeniden rotalama sonrası. {@code afterSeq} null = mola yok. */
+    public void scheduleBreak(Integer afterSeq, Integer durationS) {
+        this.breakAfterSeq = afterSeq == null ? null : afterSeq.shortValue();
+        this.breakDurationS = afterSeq == null ? null : durationS;
+    }
+
+    public Integer getBreakAfterSeq() { return breakAfterSeq == null ? null : breakAfterSeq.intValue(); }
+    public Integer getBreakDurationS() { return breakDurationS; }
     public Long getId() { return id; }
     public Long getRunId() { return runId; }
     public Long getVehicleId() { return vehicleId; }

@@ -40,6 +40,10 @@ class Stop:
     demand_kg: float
     service_time_s: float = 0.0
     priority: int = 0
+    # Esnek zaman aralığı (soft): rotanın çıkışından saniye. Dışında varmak amaç
+    # fonksiyonuna ceza yazar, rotayı olursuz yapmaz. None = sınır yok.
+    window_start_s: float | None = None
+    window_end_s: float | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +66,10 @@ class CostParams:
     fuel_price_per_l: float
     driver_cost_per_hour: float
     priority_penalty: float = 0.0
+    # TL / saat: zaman aralığının dışında kalınan her saat (erken ya da geç).
+    time_window_penalty: float = 0.0
+    # TL / saat: kuryeler arası iş yükü farkı (en uzun - en kısa vardiya).
+    fairness_penalty: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -84,6 +92,13 @@ class Problem:
     # BALANCED için ölçek: (maliyet, süre) referansları — rakiplerin en iyileri. Amaç
     # maliyet/ref_maliyet + süre/ref_süre olur: %1 maliyet = %1 süre.
     balance: tuple[float, float] | None = None
+    # Adil iş yükü: bir kuryenin alabileceği en fazla durak (sert kısıt). None: sınır yok.
+    max_stops_per_route: int | None = None
+    # Mola (İş Kanunu md. 68): teslim bitişi `break_at_s`'e ulaşan ilk duraktan sonra
+    # `break_s` saniye mola. Süreye ve ETA'ya eklenir, sürücü ücretine eklenmez
+    # (ara dinlenme çalışma süresinden sayılmaz). None/0: mola yok.
+    break_at_s: float | None = None
+    break_s: float = 0.0
 
     def with_goal(self, goal: str, balance: tuple[float, float] | None = None) -> Problem:
         if goal == self.goal and balance == self.balance:
@@ -127,6 +142,28 @@ class Problem:
     def priority(self) -> list[int]:
         return [0, *(s.priority for s in self.stops)]
 
+    @cached_property
+    def window_lo(self) -> list[float]:
+        """Problem indeksiyle aralık başı; sınırsız -inf."""
+        return [-math.inf, *(-math.inf if s.window_start_s is None else s.window_start_s for s in self.stops)]
+
+    @cached_property
+    def window_hi(self) -> list[float]:
+        return [math.inf, *(math.inf if s.window_end_s is None else s.window_end_s for s in self.stops)]
+
+    @cached_property
+    def has_windows(self) -> bool:
+        return any(s.window_start_s is not None or s.window_end_s is not None for s in self.stops)
+
+    @property
+    def has_break(self) -> bool:
+        return self.break_at_s is not None and self.break_s > 0
+
+    @cached_property
+    def timed(self) -> bool:
+        """Varış saatine bağlı bir şey var mı (aralık ya da mola): hızlı yol kullanılamaz."""
+        return self.has_windows or self.has_break
+
     # Granüler komşuluk: yerel arama bir durağı yalnızca en yakın K durağın (ve
     # deponun) yanına taşımayı dener. Uzak bir noktanın yanına taşımak neredeyse
     # hiç iyileştirme getirmez ama aday sayısını n² mertebesinde büyütür.
@@ -159,6 +196,9 @@ class Problem:
         max_duration_s: float | None = None,
         start_node_id: int | None = None,
         goal: str = "COST",
+        max_stops_per_route: int | None = None,
+        break_at_s: float | None = None,
+        break_s: float = 0.0,
     ) -> Problem:
         """
         Düğüm sıralı matristen problem indeksli matrise.
@@ -181,6 +221,9 @@ class Problem:
             max_duration_s=max_duration_s,
             start_node_id=start_node_id,
             goal=goal,
+            max_stops_per_route=max_stops_per_route,
+            break_at_s=break_at_s,
+            break_s=break_s,
         )
 
 

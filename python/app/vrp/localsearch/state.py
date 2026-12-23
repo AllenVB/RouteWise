@@ -12,7 +12,8 @@ uygulanmaz. Operatörler yalnızca aday üretir; kontrolü unutabilecek bir
 operatör yoktur.
 
 Amaç `objective.combine` ile kurulur: süre hedefinde en uzun rota (son dönen araç)
-toplanabilir olmadığından rota süreleri de tutulur ve `delta()` yeni en uzunu hesaplar.
+ve adil iş yükü cezası (en uzun - en kısa vardiya) toplanabilir olmadığından rota
+süreleri de tutulur ve `delta()` bunları yeni sürelerle yeniden kurar.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from __future__ import annotations
 import math
 
 from ..model import Problem, Route, Solution
-from ..objective import SPREAD, combine, makespan_goal, route_duration, route_objective
+from ..objective import SPREAD, combine, fairness_goal, makespan_goal, route_duration, route_objective
 
 Changes = dict[int, list[int]]
 
@@ -38,6 +39,7 @@ class RouteSet:
         self.cost = [route_objective(problem, v, r) for v, r in zip(problem.vehicles, self.routes, strict=True)]
         self.dur = [route_duration(problem, r) for r in self.routes]
         self._makespan = makespan_goal(problem)
+        self._fair = fairness_goal(problem)
 
     @classmethod
     def from_solution(cls, problem: Problem, solution: Solution) -> RouteSet:
@@ -56,10 +58,14 @@ class RouteSet:
         """Amaçtaki değişim; olursuz hamle için None."""
         d = 0.0
         new_dur: dict[int, float] = {}
+        new_cost: dict[int, float] = {}
+        cap = self.p.max_stops_per_route
         for k, stops in changes.items():
             vehicle = self.p.vehicles[k]
             if self._load(stops) > vehicle.capacity_kg + _EPS_KG:
                 return None
+            if cap is not None and len(stops) > cap:
+                return None      # kuryeye düşen durak sayısı sınırı aşıyor
             c = route_objective(self.p, vehicle, stops)
             if not math.isfinite(c):
                 return None      # yolu olmayan bacak
@@ -69,6 +75,11 @@ class RouteSet:
                 return None      # çalışma gününe sığmıyor
             d += c - self.cost[k]
             new_dur[k] = duration
+            new_cost[k] = c
+        if self._fair:
+            costs = [new_cost.get(k, x) for k, x in enumerate(self.cost)]
+            durs = [new_dur.get(k, x) for k, x in enumerate(self.dur)]
+            return combine(self.p, costs, durs) - self.total
         if not self._makespan:
             return d
         old_max = max(self.dur, default=0.0)
