@@ -32,6 +32,9 @@ function SummaryTable({ label, summary, vehicles }: {
           ))}
         </tbody>
       </table>
+      <p className="muted">
+        Sapma: en iyi bilinenden yüzde kaç uzun yol. Yöntemler içinde en iyi: kaç örnekte en iyi sonucu bu yöntem buldu.
+      </p>
     </div>
   );
 }
@@ -62,6 +65,10 @@ function TestsTable({ label, tests }: { label: string; tests: LabPaired[] }) {
           ))}
         </tbody>
       </table>
+      <p className="muted">
+        p: gerçekte fark yokken bu kadar fark görme olasılığı (0,05'ten küçükse fark anlamlı). Sonuç tek yönlü okunur: "fark kanıtlanamadı",
+        aday daha iyi değil demektir; eşit demek değildir.
+      </p>
     </div>
   );
 }
@@ -137,12 +144,12 @@ export function LabResults({ data }: { data: Results }) {
         <section className="card stack" aria-label="CVRP sonuçları">
           <h2>CVRPLIB A seti — kapasiteli araç rotalama</h2>
           <p>
-            27 örnek, 31–79 müşteri, hepsinin <b>kanıtlı optimumu</b> yayımlanmış. Sapma = (bulunan mesafe − optimum) /
+            27 örnek, 31–79 müşteri, hepsinin <b>kanıtlı optimumu</b> (daha iyisi olmadığı ispatlı) yayımlanmış. Sapma = (bulunan mesafe − optimum) /
             optimum. Filo: optimumdaki araç sayısı + {data.fleetSlack}.
           </p>
           <SummaryTable label="CVRP özet" summary={data.cvrp.summary} vehicles />
           {gapChart('CVRP — optimumdan ortalama sapma', data.cvrp.summary)}
-          <h3>Anlamlılık testleri (eşleştirilmiş, α = 0,05)</h3>
+          <h3>Anlamlılık testleri (fark tesadüf mü? α = 0,05)</h3>
           <TestsTable label="CVRP anlamlılık" tests={data.cvrp.tests} />
           <InstanceTable label="CVRP örnekleri" block={data.cvrp} methods={methods} />
           <WeightsChart title="ALNS — operatörlerin son ağırlığı (CVRP ortalaması)" weights={data.cvrp.alnsWeights} />
@@ -170,7 +177,7 @@ export function LabResults({ data }: { data: Results }) {
 
       {data.ablation && (
         <section className="card stack" aria-label="Ablasyon">
-          <h2>Ablasyon — RouteWise'ın hangi parçası ne kazandırıyor</h2>
+          <h2>Ablasyon (parça çıkarma deneyi) — RouteWise'ın hangi parçası ne kazandırıyor</h2>
           <p>
             Aynı 27 CVRP örneğinde RouteWise'ın bir bileşeni kapatılır, kalan her şey aynı kalır. Tam sürüme göre kötüleşme
             o bileşenin katkısıdır; testler "tam sürüm, bileşensiz sürümden daha iyi mi" sorusunu sınar.
@@ -249,10 +256,10 @@ export function LabResults({ data }: { data: Results }) {
         <section className="card stack" aria-label="Dayanıklılık">
           <h2>Monte Carlo dayanıklılık — plan sahada tutar mı</h2>
           <p>
-            Plan yapılırken süreler kesin varsayılır; sahada yol süresi (değişim katsayısı
+            Plan yapılırken süreler kesin varsayılır; sahada yol süresi (değişim katsayısı: ortalamadan tipik sapma,
             %{formatNum(data.robustness.noise.travelCv * 100)}), teslim süresi (%{formatNum(data.robustness.noise.serviceCv * 100)})
             ve günün genel temposu (%{formatNum(data.robustness.noise.dayCv * 100)}) dalgalanır. Her plan
-            {' '}{formatNum(data.robustness.noise.samples)} gün yeniden yürütülür. <b>Tampon</b>: plan süreleri (1 + tampon) ile
+            {' '}{formatNum(data.robustness.noise.samples)} gün yeniden yürütülür. <b>Tampon</b> (güvenlik payı): plan süreleri (1 + tampon) ile
             yapılır; daha çok araç ve yol pahasına zamanında varış artar.
           </p>
           <div className="table-wrap">
@@ -292,8 +299,8 @@ export function LabResults({ data }: { data: Results }) {
           <h2>Kesin yöntemler — DFS ve Held-Karp</h2>
           <p>
             Tek araç, aynı duraklar. İkisi de gerçek optimumu verir (her satırda aynı amaç değeri denetlenir); fark hesap
-            süresinde. DFS dal-sınır ile sıraları dener, en kötü durumda n! büyür; Held-Karp alt kümeler üzerinden
-            2ⁿ·n² adımda biter.
+            süresinde. DFS dal-sınır ile (umutsuz dalları erken keser) sıraları dener, en kötü durumda n! büyür; Held-Karp alt kümeler üzerinden
+            (ara sonuçları saklayarak) 2ⁿ·n² adımda biter.
           </p>
           <div className="table-wrap">
             <table aria-label="Kesin yöntem süreleri">
