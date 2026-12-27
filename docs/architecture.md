@@ -251,6 +251,18 @@ OSM her yol parçasında `maxspeed` taşır: süre = segment uzunluğu / hız s�
 olmayan segmentler için yol tipine göre varsayılan hız atanır. Buna durak başına **servis
 süresi** eklenir.
 
+Bu **serbest akış** süresidir; matris ve önbellek ona göre kalır. Trafik onun üstüne, saat
+başına bir çarpanla biner (`TrafficLearner`): canlı GPS olmadığından tek ölçüm, planlanan
+sırayla kapanan iki ardışık durağın kapanış aralığıdır ve bu aralık `kapı süresi + çarpan ×
+serbest akış bacağı`dır. Aynı saatteki uzun ve kısa bacaklar ikisini ayırır: en küçük
+kareler eğimi çarpan, kesişimi kapıdaki ortalama süredir. Az veride eğim gürültülüdür;
+`(n·eğim + k)/(n + k)` ile 1'e çekilir ve sınırlanır, yeterli gözlemi olmayan saat 1 kalır.
+Öğrenme serbest akış bacağına dayanır, planın trafikli bacağına değil — çarpan kendini
+beslemez. Hiçbir saat öğrenilmediyse optimizer'a çarpan gitmez: plan eskisiyle birebir aynı.
+Optimizer çarpanı bacağın başladığı saate göre uygular (kesin arama, kurucular, yerel arama
+ve ETA'lar aynı kuralla). Adrese özgü teslim süresi öğrenmesi (`ServiceTimeLearner`) aynı
+aralıktan planın trafikli bacağını düşer; ikisi ayrı ölçülerdir.
+
 ### Doğrulama
 
 pgRouting'in `pgr_dijkstra` fonksiyonu, bizim Dijkstra implementasyonumuzun **doğruluk

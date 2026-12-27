@@ -9,7 +9,7 @@ import { PlanningPage } from './PlanningPage';
 const plan = { id: 3, date: '2026-10-30', status: 'TASLAK', createdAt: '2026-10-30T07:00:00Z' };
 const optimized = {
   runId: 41, algorithm: 'ROUTEWISE', isApplied: true, totalDistanceM: 24911.47, totalDurationS: 4200,
-  totalFuelL: 2.6, totalCostTry: 712.4, priorityPenalty: 3.1, vehicleCount: 2, computationTimeMs: 600, randomSeed: 1234,
+  totalFuelL: 2.6, totalCo2Kg: 6.8, totalCostTry: 712.4, priorityPenalty: 3.1, vehicleCount: 2, computationTimeMs: 600, randomSeed: 1234,
   baseline: { runId: 40, algorithm: 'NAIVE', totalDistanceM: 40615.97, totalDurationS: 5900, totalCostTry: 1031.0 },
   savingsPct: 30.9, distanceSavingsPct: 38.7, baselineError: null,
   routes: [{ id: 7, vehicleId: 2, courierId: null, stopCount: 1 }, { id: 8, vehicleId: 3, courierId: null, stopCount: 1 }],
@@ -69,6 +69,7 @@ describe('PlanningPage', () => {
     expect(await screen.findByText('%30,9')).toBeInTheDocument();          // TL tasarrufu, mesafe değil
     expect(screen.getByText(/Mesafe tasarrufu %38,7/)).toBeInTheDocument();
     expect(screen.getByText(/tohum 1234/)).toBeInTheDocument();
+    expect(screen.getByText(/2,6 L yakıt · 6,8 kg CO₂/)).toBeInTheDocument();
     expect(screen.getByText(/BND-2026-00012 — Adres onaylı değil/)).toBeInTheDocument();
     expect(await screen.findByText('10 ABC 003')).toBeInTheDocument();
     expect(screen.getByTestId('map-markers')).toHaveTextContent('D,1,1');

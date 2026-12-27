@@ -160,6 +160,28 @@ describe('OrdersPage', () => {
     await vi.waitFor(() => expect(put).toEqual({ start: '15:00', end: '18:00' }));
   });
 
+  it('should mark full slots of the order\'s depot and day but still let the company choose them', async () => {
+    let asked = '';
+    listed = [{ ...order(), depotId: 3 }];
+    server.use(
+      http.get('/api/v1/time-windows/availability', ({ request }) => {
+        asked = new URL(request.url).search;
+        return HttpResponse.json({
+          depotId: 3, date: todayInDepot(), vehicles: 1, stopSeconds: 900, measured: true,
+          slots: [{ start: '09:00:00', end: '12:00:00', capacity: 9, booked: 9, full: true },
+            { start: '12:00:00', end: '15:00:00', capacity: 9, booked: 0, full: false }],
+        });
+      }),
+    );
+    renderAt('/firma/siparisler', <OrdersPage />);
+
+    const select = await screen.findByRole('combobox', { name: 'BND-2026-00070 teslimat saati' });
+    const full = await within(select).findByRole('option', { name: 'Sabah 09–12 (dolu)' });
+    expect(full).toBeEnabled();
+    expect(within(select).getByRole('option', { name: 'Öğle 12–15' })).toBeInTheDocument();
+    expect(asked).toBe(`?depotId=3&date=${todayInDepot()}`);
+  });
+
   it('should show why a window was refused', async () => {
     listed = [order()];
     server.use(http.put('/api/v1/shipments/70/time-window', () =>

@@ -68,6 +68,17 @@ Kurye iş yükü ve esnek zaman aralığı alanları (hepsi isteğe bağlı; ver
 | `maxStopsPerRoute` | Bir kuryenin en fazla durak sayısı — **sert kısıt**. Filonun taşıyabileceğinden fazla durak 409 döner |
 | `breakAtS`, `breakDurationS` | Mola (İş Kanunu md. 68): teslim bitişi `breakAtS`'e ulaşan ilk duraktan sonra `breakDurationS` mola. Rota süresine, ETA'lara ve çalışma günü sınırına eklenir; sürücü ücretine eklenmez (ara dinlenme çalışma süresinden sayılmaz). Rota molaya kalmadan biterse mola yoktur |
 
+Saate göre trafik (isteğe bağlı; verilmezse serbest akış, eski davranış):
+
+| İstek alanı | Anlamı |
+|---|---|
+| `trafficFactors` | Tam 24 çarpan (0,5–4), günün her yerel saati için serbest akış süresinin katı. Bir bacak **başladığı saatin** çarpanıyla uzar; teslim ve mola sonraki bacağın saatini kaydırır. Problemi zamanlı yapar: kesin arama, kurucular ve yerel arama aynı saat kuralıyla hesaplar |
+| `departureSecondOfDay` | Çıkış anı, yerel gece yarısından saniye (0–86 399); saat 0 buradan sayılır. `trafficFactors` ile birlikte zorunlu (yoksa 422) |
+
+Yanıtta durak başına `durationFromPrevS` trafikli bacak süresidir; `freeFlowFromPrevS` aynı
+bacağın matristeki serbest akış süresidir (trafik öğrenmesi buna göre ölçer, plan kendi
+çıktısıyla beslenmez). Trafik yoksa ikisi eşittir.
+
 Yanıtta durak başına `windowOffsetS` (negatif erken, pozitif geç, 0 içinde, aralık yoksa null),
 rota başına `breakAfterSequenceNo` ve `breakDurationS`, çözüm başına `timeWindowPenalty`,
 `fairnessPenalty`, `windowViolations` ve `workloadSpreadS` döner.

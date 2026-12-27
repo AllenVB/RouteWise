@@ -8,6 +8,7 @@ import {
   excludedReasonLabel,
   formatDate,
   formatDuration,
+  formatKg,
   formatKm,
   formatNumber,
   formatTry,
@@ -220,6 +221,9 @@ function Headline({ shown, naive }: { shown: RunSummary; naive: RunSummary | und
       <div className="stat"><b>{strategyLabel[shown.algorithm]}</b><span>haritadaki rota</span></div>
       <div className="stat"><b>{shown.totalCostTry === null ? '—' : formatTry(shown.totalCostTry)}</b><span>maliyet</span></div>
       <div className="stat"><b>{formatDuration(shown.totalDurationS)}</b><span>toplam süre · {shown.vehicleCount} araç</span></div>
+      {shown.totalCo2Kg != null && (
+        <div className="stat"><b>{formatKg(shown.totalCo2Kg)}</b><span>tahmini CO₂</span></div>
+      )}
       {isRw && naive && naive.totalCostTry !== null && shown.totalCostTry !== null && (
         <div className="stat">
           <b>{formatTry(naive.totalCostTry - shown.totalCostTry)} · {signedDuration(naive.totalDurationS - shown.totalDurationS)}</b>
@@ -256,7 +260,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
   return (
     <section className="card stack" aria-label="Karşılaştırma" style={{ marginTop: 16 }}>
       <h2 style={{ margin: 0 }}>RouteWise diğer yöntemlere göre ne kazandırdı?</h2>
-      <p className="muted">Aynı gün, aynı siparişler, aynı araçlar. Maliyet: yakıt + sürücü + araç günlük gideri.</p>
+      <p className="muted">Aynı gün, aynı siparişler, aynı araçlar. Maliyet: yakıt + sürücü + araç günlük gideri. CO₂: yakıttan tahmin (dizel, 2,615 kg/L).</p>
       {cheapest && (
         <div className="alert ok" role="status">
           En düşük maliyet RouteWise'ın: {costOf(rw)} — karşılaştırılan {others.length} yöntemin hepsinden ucuz ya da eşit.
@@ -282,7 +286,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
       <div className="table-wrap">
         <table aria-label="Maliyet tablosu">
           <thead>
-            <tr><th>Yöntem</th><th>Mesafe</th><th>Araç</th><th>Maliyet</th><th>RouteWise'ın maliyet tasarrufu</th></tr>
+            <tr><th>Yöntem</th><th>Mesafe</th><th>Araç</th><th>CO₂</th><th>Maliyet</th><th>RouteWise'ın maliyet tasarrufu</th></tr>
           </thead>
           <tbody>
             {sorted.map((r) => {
@@ -292,6 +296,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
                   <td>{name(r)}</td>
                   <td className="nowrap">{formatKm(r.totalDistanceM)}</td>
                   <td>{r.vehicleCount}</td>
+                  <td className="nowrap">{r.totalCo2Kg == null ? '—' : formatKg(r.totalCo2Kg)}</td>
                   <td className="nowrap">{costOf(r)}</td>
                   <td className="nowrap">{r === rw || gain === null ? '—' : gain >= 0 ? `${formatTry(gain)}${pct(gain, r.totalCostTry ?? 0)}` : `−${formatTry(-gain)}`}</td>
                 </tr>
@@ -339,7 +344,10 @@ function StopOrder({ detail }: { detail: RunDetail }) {
       {detail.routes.map((route, idx) => (
         <div key={route.id}>
           <b style={{ color: routeColor(idx) }}>{route.plate ?? `Araç ${route.vehicleId}`}</b>
-          <span className="muted"> · {route.stops.length} durak · {formatKm(route.totalDistanceM)}</span>
+          <span className="muted">
+            {' '}· {route.stops.length} durak · {formatKm(route.totalDistanceM)}
+            {route.co2Kg != null && <> · {formatKg(route.co2Kg)} CO₂</>}
+          </span>
           <ol style={{ margin: '4px 0 0', paddingLeft: 20 }}>
             {route.stops.map((s) => (
               <li key={s.id}>

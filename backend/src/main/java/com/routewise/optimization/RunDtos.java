@@ -46,6 +46,8 @@ public final class RunDtos {
             BigDecimal totalDistanceM,
             Integer totalDurationS,
             BigDecimal totalFuelL,
+            /** Estimated CO₂ of that fuel, kg ({@code routewise.emissions}). */
+            BigDecimal totalCo2Kg,
             BigDecimal totalCostTry,
             Short vehicleCount,
             Integer computationTimeMs,
@@ -81,7 +83,10 @@ public final class RunDtos {
      */
     public record ExcludedShipment(Long shipmentId, String orderNumber, String reason) {}
 
-    /** @param makespanS when the day ends: the longest route (last vehicle back), seconds; null without routes */
+    /**
+     * @param makespanS  when the day ends: the longest route (last vehicle back), seconds; null without routes
+     * @param totalCo2Kg estimated CO₂ of the run's fuel ({@code routewise.emissions})
+     */
     public record RunSummary(
             Long runId,
             Long planId,
@@ -96,7 +101,8 @@ public final class RunDtos {
             Integer computationTimeMs,
             Long randomSeed,
             Instant createdAt,
-            Integer makespanS) {}
+            Integer makespanS,
+            BigDecimal totalCo2Kg) {}
 
     /**
      * {@code geometryAvailable=false} means the optimizer could not be reached for
@@ -123,7 +129,9 @@ public final class RunDtos {
             LineString geometry,
             /** The stop after which the courier takes the statutory break; null = no break. */
             Integer breakAfterSeq,
-            Integer breakDurationS) {}
+            Integer breakDurationS,
+            /** Estimated CO₂ of the route's fuel, kg. */
+            BigDecimal co2Kg) {}
 
     public record StopDetail(
             Long id,

@@ -144,11 +144,13 @@ def walk(problem: Problem, stops: Sequence[int]) -> Walk:
     lo, hi = problem.window_lo, problem.window_hi
     brk_at = problem.break_at_s if problem.has_break else None
     brk = problem.break_s
+    tr, day0 = problem.traffic, problem.day_start_s
     taken = 0.0
     off = 0.0
     for i in stops:
         dist += d[prev][i]
-        clock += t[prev][i]
+        # Trafik: bacak, başladığı saatin çarpanıyla uzar (satır içi: sıcak yol).
+        clock += t[prev][i] if tr is None else t[prev][i] * tr[int((day0 + clock) // 3600) % 24]
         weighted += prio[i] * clock
         if clock < lo[i]:
             off += lo[i] - clock
@@ -159,7 +161,8 @@ def walk(problem: Problem, stops: Sequence[int]) -> Walk:
             clock += brk
             taken = brk
         prev = i
-    return Walk(dist + d[prev][DEPOT], clock + t[prev][DEPOT], weighted, off, taken)
+    back = t[prev][DEPOT] if tr is None else t[prev][DEPOT] * tr[int((day0 + clock) // 3600) % 24]
+    return Walk(dist + d[prev][DEPOT], clock + back, weighted, off, taken)
 
 
 def route_cost(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> RouteCost:
@@ -190,7 +193,7 @@ def route_duration(problem: Problem, stops: Sequence[int]) -> float:
     """Depodan çıkıştan depoya dönüşe: yol + teslim süreleri + mola. Boş rota 0."""
     if not stops:
         return 0.0
-    if not problem.has_break:
+    if not problem.has_break and not problem.has_traffic:
         # Zaman aralığı süreyi değiştirmez (bekleme yok); sıcak yol.
         t, svc = problem.dur_rows, problem.service
         clock = 0.0
@@ -209,13 +212,13 @@ def arrival_offsets(problem: Problem, stops: Sequence[int]) -> list[float]:
     ETA'nın temelidir: backend bunu planın günü ve deponun açılış saatiyle
     birleştirir. Önceki durakların teslim süreleri ve alınan mola dahildir.
     """
-    t, svc = problem.dur_rows, problem.service
+    svc = problem.service
     clock = 0.0
     taken = False
     prev = DEPOT
     out: list[float] = []
     for i in stops:
-        clock += t[prev][i]
+        clock += problem.travel_s(prev, i, clock)
         out.append(clock)
         clock, taken = after_service(problem, clock + svc[i], taken)
         prev = i
@@ -226,15 +229,38 @@ def break_after(problem: Problem, stops: Sequence[int]) -> int | None:
     """Molanın alındığı durağın rotadaki konumu (0'dan); mola yoksa None."""
     if not problem.has_break:
         return None
-    t, svc = problem.dur_rows, problem.service
+    svc = problem.service
     clock = 0.0
     prev = DEPOT
     for k, i in enumerate(stops):
-        clock += t[prev][i] + svc[i]
+        clock += problem.travel_s(prev, i, clock) + svc[i]
         if clock >= problem.break_at_s:  # type: ignore[operator]
             return k
         prev = i
     return None
+
+
+def leg_times(problem: Problem, stops: Sequence[int]) -> list[float]:
+    """
+    Her bacağın yol süresi, trafik çarpanıyla: depo -> ilk durak, ..., son durak -> depo.
+
+    Çarpan bacağın başladığı ana göre seçildiğinden önceki teslim ve mola süreleri de
+    hesaba girer; trafik yoksa matristeki serbest akış süreleriyle aynıdır.
+    """
+    if not stops:
+        return []
+    svc = problem.service
+    clock = 0.0
+    taken = False
+    prev = DEPOT
+    out: list[float] = []
+    for i in stops:
+        leg = problem.travel_s(prev, i, clock)
+        out.append(leg)
+        clock, taken = after_service(problem, clock + leg + svc[i], taken)
+        prev = i
+    out.append(problem.travel_s(prev, DEPOT, clock))
+    return out
 
 
 def window_offset(problem: Problem, i: int, arrival_s: float) -> float | None:

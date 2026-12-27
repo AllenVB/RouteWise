@@ -28,6 +28,7 @@ import com.routewise.common.error.ErrorCode;
 import com.routewise.common.geo.Points;
 import com.routewise.cost.CostParameters;
 import com.routewise.cost.CostParametersRepository;
+import com.routewise.cost.EmissionProperties;
 import com.routewise.depot.Depot;
 import com.routewise.depot.DepotService;
 import com.routewise.optimization.RunDtos.OptimizeResponse;
@@ -73,6 +74,7 @@ class OptimizationServiceTest {
     private PlannedRouteRepository routes;
     private RouteStopRepository stops;
     private ServiceTimeLearner serviceTimes;
+    private TrafficLearner traffic;
     private OptimizationService service;
 
     private DeliveryPlan plan;
@@ -94,6 +96,7 @@ class OptimizationServiceTest {
         routes = mock(PlannedRouteRepository.class);
         stops = mock(RouteStopRepository.class);
         serviceTimes = mock(ServiceTimeLearner.class);
+        traffic = mock(TrafficLearner.class);
         TransactionTemplate tx = mock(TransactionTemplate.class);
         when(tx.execute(any())).thenAnswer(inv ->
                 inv.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
@@ -101,7 +104,7 @@ class OptimizationServiceTest {
         service = new OptimizationService(plans, depots, vehicles, shipments, addresses, costs,
                 matrices, optimizer, runs, routes, stops, tx,
                 Clock.fixed(Instant.parse("2026-10-30T05:00:00Z"), ZoneId.of("Europe/Istanbul")),
-                new GoalPolicyProperties(5, 10), serviceTimes);
+                new GoalPolicyProperties(5, 10), serviceTimes, traffic, new EmissionProperties(null));
 
         plan = new DeliveryPlan(1L, DAY, 1L);
         ReflectionTestUtils.setField(plan, "id", 88L);
@@ -237,6 +240,36 @@ class OptimizationServiceTest {
             assertThat(req.breakDurationS()).isEqualTo(3_600.0);
             assertThat(req.maxStopsPerRoute()).isEqualTo(15);
             assertThat(req.costParams().timeWindowPenalty()).isZero();
+        }
+
+        @Test
+        @DisplayName("Öğrenilmiş trafik yoksa çarpan gönderilmez: serbest akış")
+        void sendsNoTrafficWhenNothingLearned() {
+            givenDay();
+            givenOptimizerReturns(solution("GREEDY_NN", 800, 2, 1), solution("NAIVE", 1000, 1, 2));
+
+            service.optimize(88L, null);
+
+            var sent = ArgumentCaptor.forClass(OptimizeRequest.class);
+            verify(optimizer).optimize(sent.capture());
+            assertThat(sent.getValue().trafficFactors()).isNull();
+            assertThat(sent.getValue().departureSecondOfDay()).isNull();
+        }
+
+        @Test
+        @DisplayName("Öğrenilmiş trafik, depo açılışı (saat 0 noktası) ile birlikte gider")
+        void sendsLearnedTrafficWithDepartureTimeOfDay() {
+            givenDay();
+            List<Double> factors = java.util.Collections.nCopies(24, 1.3);
+            when(traffic.factors()).thenReturn(factors);
+            givenOptimizerReturns(solution("GREEDY_NN", 800, 2, 1), solution("NAIVE", 1000, 1, 2));
+
+            service.optimize(88L, null);
+
+            var sent = ArgumentCaptor.forClass(OptimizeRequest.class);
+            verify(optimizer).optimize(sent.capture());
+            assertThat(sent.getValue().trafficFactors()).isEqualTo(factors);
+            assertThat(sent.getValue().departureSecondOfDay()).isEqualTo(8 * 3600.0);
         }
 
         @Test
@@ -395,6 +428,8 @@ class OptimizationServiceTest {
             assertThat(r.randomSeed()).isEqualTo(42L);
             assertThat(r.totalCostTry()).isEqualByComparingTo("80.00");
             assertThat(r.savingsPct()).isEqualByComparingTo("20.0");
+            // 0,080 L dizel × 2,615 kg/L
+            assertThat(r.totalCo2Kg()).isEqualByComparingTo("0.21");
             assertThat(r.baseline().algorithm()).isEqualTo(Algorithm.NAIVE);
             assertThat(r.baseline().runId()).isNotEqualTo(r.runId());
             assertThat(r.distanceSavingsPct()).isEqualByComparingTo("20.0");
@@ -416,6 +451,29 @@ class OptimizationServiceTest {
             assertThat(applied).extracting(RouteStop::getShipmentId).containsExactly(2L, 1L);
             assertThat(applied).extracting(RouteStop::getSequenceNo).containsExactly(1, 2);
             assertThat(applied).extracting(RouteStop::getNodeId).containsExactly(102L, 101L);
+            // Eski optimizer cevabında serbest akış alanı yok: bacak süresinin kendisi yazılır.
+            assertThat(applied).extracting(RouteStop::getFreeFlowFromPrevS).containsExactly(25, 25);
+        }
+
+        @Test
+        @DisplayName("Trafikli bacakta serbest akış süresi ayrıca yazılır (trafik öğrenmesinin girdisi)")
+        @SuppressWarnings("unchecked")
+        void writesFreeFlowSeparately() {
+            givenDay();
+            StopOut timed = new StopOut(2L, 102L, 1, 600.0, 250.0, 40.0, null, 25.0);
+            SolutionOut result = new SolutionOut("GREEDY_NN", List.of(new RouteOut(2L, List.of(timed), 300.0, 30.0,
+                    800, 100.0, 600.0, 700.0, 7.5, 0.08, 80.0)), 800, 700.0, 1, 0.4, 0.08, 80.0, 3.0, 83.0);
+            givenOptimizerReturns(result, solution("NAIVE", 1000, 2));
+
+            service.optimize(88L, null);
+
+            var saved = ArgumentCaptor.forClass(List.class);
+            verify(stops, times(2)).saveAll(saved.capture());
+            List<RouteStop> applied = (List<RouteStop>) saved.getAllValues().get(1);
+            assertThat(applied).singleElement().satisfies(s -> {
+                assertThat(s.getDurationFromPrevS()).isEqualTo(40);
+                assertThat(s.getFreeFlowFromPrevS()).isEqualTo(25);
+            });
         }
 
         @Test

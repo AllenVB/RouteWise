@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .model import DEPOT, InfeasibleError, Problem, Vehicle
-from .objective import route_duration, route_objective
+from .objective import after_service, route_duration, route_objective
 
 MAX_STOPS = 10
 EPS = 1e-9
@@ -64,6 +64,7 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
         per_wait = c.priority_penalty / 3600.0
 
     timed = problem.timed
+    tr = problem.traffic
     best_cost = float("inf")
     best_order: list[int] | None = None
     if incumbent is not None and sorted(incumbent) == sorted(stops) and _fits(problem, incumbent):
@@ -74,7 +75,7 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
     left = set(stops)
     explored = 0
 
-    def dfs(prev: int, dist: float, clock: float, weighted: float, prio_left: float) -> None:
+    def dfs(prev: int, dist: float, clock: float, weighted: float, prio_left: float, rest: float) -> None:
         nonlocal best_cost, best_order, explored
         explored += 1
         if not left:
@@ -96,23 +97,28 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
                 best_order = list(order)
             return
         for j in sorted(left):
-            arrive = clock + t[prev][j]
-            done = arrive + svc[j]
+            # Trafikte bacak süresi çıkış anına bağlı; önek saati (mola dahil) bilindiği için kesin.
+            arrive = clock + (t[prev][j] if tr is None else problem.travel_s(prev, j, clock))
+            # Mola önekte sayılır: trafikte bir sonraki bacağın saatini o belirler. Sayılmasaydı
+            # önek saati gerçeğinden büyük çıkabilir, sınır da geçerli olmazdı.
+            done, took = after_service(problem, arrive + svc[j], rest > 0)
+            nrest = problem.break_s if took else 0.0
             if limit is not None and done > limit + 1e-6:
                 continue
             nd = dist + d[prev][j]
             nw = weighted + prio[j] * arrive
             np_left = prio_left - prio[j]
-            bound = nd * per_m + done * per_s + fixed + (nw + np_left * done) * per_wait
+            # Mola ücretlendirilmez: ücretli süre saatten molayı düşer.
+            bound = nd * per_m + (done - nrest) * per_s + fixed + (nw + np_left * done) * per_wait
             if bound > best_cost + EPS:
                 continue
             left.remove(j)
             order.append(j)
-            dfs(j, nd, done, nw, np_left)
+            dfs(j, nd, done, nw, np_left, nrest)
             order.pop()
             left.add(j)
 
-    dfs(DEPOT, 0.0, 0.0, 0.0, float(sum(prio[i] for i in stops)))
+    dfs(DEPOT, 0.0, 0.0, 0.0, float(sum(prio[i] for i in stops)), 0.0)
     if best_order is None:
         raise InfeasibleError("Bu kargoların hiçbir sırası çalışma gününe sığmıyor.")
     return ExactTour(best_order, route_objective(problem, vehicle, best_order), explored)

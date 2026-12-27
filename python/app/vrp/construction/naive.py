@@ -33,7 +33,7 @@ def naive_fleet(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
     load = [0.0] * len(problem.vehicles)
     clock = [0.0] * len(problem.vehicles)       # son durakta teslim bitişi (dönüş hariç, mola dahil)
     rested = [False] * len(problem.vehicles)
-    demand, t, svc = problem.demand, problem.dur_rows, problem.service
+    demand, svc = problem.demand, problem.service
     limit = problem.max_duration_s
     cap = problem.max_stops_per_route
     leftovers: list[int] = []
@@ -42,8 +42,9 @@ def naive_fleet(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
             if cap is not None and len(routes[k]) >= cap:
                 continue
             last = routes[k][-1] if routes[k] else DEPOT
-            arrive_done, took = after_service(problem, clock[k] + t[last][i] + svc[i], rested[k])
-            fits_time = limit is None or arrive_done + t[i][DEPOT] <= limit + 1e-6
+            arrive_done, took = after_service(
+                problem, clock[k] + problem.travel_s(last, i, clock[k]) + svc[i], rested[k])
+            fits_time = limit is None or arrive_done + problem.travel_s(i, DEPOT, arrive_done) <= limit + 1e-6
             if load[k] + demand[i] <= v.capacity_kg + 1e-6 and fits_time:
                 routes[k].append(i)
                 load[k] += demand[i]

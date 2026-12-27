@@ -86,4 +86,36 @@ public interface RouteStopRepository extends JpaRepository<RouteStop, Long> {
     List<Object[]> learnedServiceTimes(@Param("addressIds") Collection<Long> addressIds,
                                        @Param("recent") int recent,
                                        @Param("minObservations") int minObservations);
+
+    /**
+     * Trafik öğrenmesinin gözlemleri: [yerel kalkış saati, serbest akış bacağı s, ölçülen aralık s].
+     * Kalkış = önceki kapanış = bu kapanış − aralık; saat deponun saat diliminde.
+     */
+    @Query(nativeQuery = true, value = """
+            SELECT CAST(EXTRACT(HOUR FROM (rs.actual_arrival - make_interval(secs => rs.observed_gap_s))
+                                AT TIME ZONE :zone) AS integer) AS hour,
+                   rs.free_flow_from_prev_s, rs.observed_gap_s
+            FROM route_stops rs
+            WHERE rs.observed_gap_s IS NOT NULL
+              AND rs.free_flow_from_prev_s IS NOT NULL
+              AND rs.actual_arrival >= :since
+            """)
+    List<Object[]> trafficObservations(@Param("since") java.time.Instant since, @Param("zone") String zone);
+
+    /**
+     * Bir deponun ölçülmüş kapanıştan kapanışa süresi: [medyan s, gözlem sayısı].
+     * Saat aralığı kapasitesinin "bir durak ne kadar sürer" girdisi.
+     */
+    @Query(nativeQuery = true, value = """
+            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY rs.observed_gap_s), count(*)
+            FROM route_stops rs
+            JOIN routes r ON r.id = rs.route_id
+            JOIN optimization_runs o ON o.id = r.run_id
+            JOIN delivery_plans p ON p.id = o.plan_id
+            WHERE rs.observed_gap_s IS NOT NULL
+              AND rs.actual_arrival >= :since
+              AND p.depot_id = :depotId
+            """)
+    List<Object[]> stopPaceOf(@Param("depotId") long depotId, @Param("since") java.time.Instant since);
+
 }

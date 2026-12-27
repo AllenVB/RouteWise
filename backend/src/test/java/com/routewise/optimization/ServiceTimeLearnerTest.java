@@ -44,6 +44,19 @@ class ServiceTimeLearnerTest {
         }
 
         @Test
+        @DisplayName("aralığın kendisi trafik öğrenmesi için yazılır — yoldan kısa sürse de (seçim yanlılığı yok)")
+        void shouldRecordGapRegardlessOfSign() {
+            RouteStop first = stop(1, 300);
+            RouteStop fast = stop(2, 500);
+            first.deliver(T0);
+
+            learner.observe(route, fast, List.of(first, fast), T0.plusSeconds(400));
+
+            assertThat(fast.getObservedGapS()).isEqualTo(400);
+            assertThat(fast.getObservedServiceS()).isNull();
+        }
+
+        @Test
         @DisplayName("ilk durakta önceki kapanış yok: ölçülmez")
         void shouldSkipFirstStop() {
             RouteStop first = stop(1, 300);
@@ -103,6 +116,7 @@ class ServiceTimeLearnerTest {
             RouteStop slow = stop(2, 100);
             learner.observe(route, slow, List.of(first, slow), T0.plusSeconds(3601));
             assertThat(slow.getObservedServiceS()).isNull();
+            assertThat(slow.getObservedGapS()).isNull();
         }
 
         @Test

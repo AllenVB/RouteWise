@@ -29,6 +29,17 @@ export function windowOfPreset(id: PresetId): Window | null {
   return WINDOW_PRESETS.find((p) => p.id === id)?.window ?? null;
 }
 
+/** Dolu aralıklara denk gelen hazır seçenekler. */
+export function fullPresets(slots: readonly { start: string; end: string; full: boolean }[] | undefined): Set<PresetId> {
+  const out = new Set<PresetId>();
+  for (const s of slots ?? []) {
+    if (!s.full) continue;
+    const id = presetOf(s.start, s.end);
+    if (id && id !== 'ANY') out.add(id);
+  }
+  return out;
+}
+
 /** "09:00–12:00"; aralık yoksa null. */
 export function windowLabel(start: string | null | undefined, end: string | null | undefined): string | null {
   return start && end ? `${hhmm(start)}–${hhmm(end)}` : null;

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api } from '../../lib/apiClient';
-import { shipmentStatusSchema, stopStatusSchema } from '../../types/api';
+import { shipmentStatusSchema, stopStatusSchema, timeWindowAvailabilitySchema } from '../../types/api';
 
 export const myShipmentSchema = z.object({
   id: z.number(),
@@ -83,6 +83,16 @@ export function useSetMyTimeWindow(id: number) {
     onSuccess: (shipment) => {
       qc.setQueryData(['me', 'shipments', id], shipment);
       void qc.invalidateQueries({ queryKey: ['me', 'shipments'], exact: true });
+      void qc.invalidateQueries({ queryKey: ['me', 'shipments', id, 'time-windows'] });
     },
+  });
+}
+
+/** Kargonun günündeki hazır aralıklar ve doluluğu; dolu aralık seçilemez. */
+export function useMyTimeWindows(id: number, enabled = true) {
+  return useQuery({
+    queryKey: ['me', 'shipments', id, 'time-windows'],
+    queryFn: () => api(`/me/shipments/${id}/time-windows`, { schema: timeWindowAvailabilitySchema }),
+    enabled,
   });
 }

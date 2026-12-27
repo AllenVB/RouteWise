@@ -6,6 +6,7 @@ import {
   recipientAddressSchema,
   recipientSummarySchema,
   shipmentSchema,
+  timeWindowAvailabilitySchema,
   type ShipmentStatus,
 } from '../../types/api';
 
@@ -74,6 +75,22 @@ export function useSetTimeWindow() {
   return useMutation({
     mutationFn: ({ id, start, end }: { id: number; start: string | null; end: string | null }) =>
       api(`/shipments/${id}/time-window`, { method: 'PUT', body: { start, end }, schema: shipmentSchema }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['shipments'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['shipments'] });
+      void qc.invalidateQueries({ queryKey: ['time-windows'] });
+    },
+  });
+}
+
+/** Deponun o günkü aralık doluluğu; firma dolu aralığı yine de atayabilir. Depo yoksa merkez depo. */
+export function useTimeWindowAvailability(depotId: number | null | undefined, date: string | null | undefined) {
+  const p = new URLSearchParams();
+  if (depotId != null) p.set('depotId', String(depotId));
+  if (date) p.set('date', date);
+  return useQuery({
+    queryKey: ['time-windows', depotId ?? null, date ?? null],
+    queryFn: () => api(`/time-windows/availability?${p}`, { schema: timeWindowAvailabilitySchema }),
+    enabled: !!date,
+    staleTime: 60_000,
   });
 }

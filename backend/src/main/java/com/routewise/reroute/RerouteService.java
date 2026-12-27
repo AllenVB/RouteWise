@@ -39,6 +39,7 @@ import com.routewise.optimization.PlannedRouteRepository;
 import com.routewise.optimization.RouteStop;
 import com.routewise.optimization.RouteStopRepository;
 import com.routewise.optimization.ServiceTimeLearner;
+import com.routewise.optimization.TrafficLearner;
 import com.routewise.optimization.StopTiming;
 import com.routewise.optimization.client.OptimizerClient;
 import com.routewise.optimization.client.OptimizerDtos.MatrixIn;
@@ -117,6 +118,7 @@ public class RerouteService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ServiceTimeLearner serviceTimes;
+    private final TrafficLearner traffic;
 
     public RerouteService(PlannedRouteRepository routes, RouteStopRepository stops,
                           OptimizationRunRepository runs, DeliveryPlanRepository plans,
@@ -126,8 +128,9 @@ public class RerouteService {
                           DepotService depots, DistanceMatrixProvider matrices, OptimizerClient optimizer,
                           NotificationService notifications, RerouteEventRepository events,
                           PostponeSuggestionRepository suggestions, RouteCompletion completion, RerouteProperties props, TransactionTemplate tx,
-                          Clock clock, ServiceTimeLearner serviceTimes) {
+                          Clock clock, ServiceTimeLearner serviceTimes, TrafficLearner traffic) {
         this.serviceTimes = serviceTimes;
+        this.traffic = traffic;
         this.routes = routes;
         this.stops = stops;
         this.runs = runs;
@@ -489,7 +492,9 @@ public class RerouteService {
                 // Yeniden rotalama durak eklemez: sevkte sınıra uyan rota uymaya devam eder.
                 null,
                 snap.breakAtS(),
-                snap.breakDurationS());
+                snap.breakDurationS())
+                // Kalan tur şimdi (ya da planlanan çıkışta) başlar: saat 0 o andan sayılır.
+                .withTraffic(traffic.factors(), snap.base().atZone(clock.getZone()).toLocalTime().toSecondOfDay());
     }
 
     // --- 3. yazma (rota kilidi altında) ---------------------------------------
@@ -535,6 +540,7 @@ public class RerouteService {
             Instant eta = snap.base().plusSeconds(Math.round(so.arrivalS()));
             s.reschedule(++seq, meters(so.distanceFromPrevM()), (int) Math.round(so.durationFromPrevS()), eta);
             s.planService(serviceOf.get(so.stopId()));
+            s.recordFreeFlow(so.freeFlowSeconds());
             openAfter.add(s);
             if (before != null && Duration.between(before, eta).abs().compareTo(ETA_NOTIFY_THRESHOLD) >= 0) {
                 Shipment sh = byId.get(s.getShipmentId());

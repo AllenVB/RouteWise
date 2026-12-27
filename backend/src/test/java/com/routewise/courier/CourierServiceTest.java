@@ -118,7 +118,7 @@ class CourierServiceTest {
     private RunDetail detail() {
         List<StopDetail> list = List.of(stop(first), stop(second));
         return new RunDetail(null, null, List.of(new RouteDetail(7L, 3L, "10 ABC 003", BigDecimal.TEN, 1,
-                BigDecimal.ONE, null, null, list, null, null, null)), false);
+                BigDecimal.ONE, null, null, list, null, null, null, null)), false);
     }
 
     private static StopDetail stop(RouteStop s) {

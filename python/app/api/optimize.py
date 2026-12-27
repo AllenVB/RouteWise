@@ -27,6 +27,7 @@ from ..vrp.objective import (
     arrival_offsets,
     break_after,
     fairness_money,
+    leg_times,
     route_cost,
     route_metrics,
     window_offset,
@@ -99,7 +100,9 @@ def _route(problem: Problem, route: Route) -> RouteOut:
     c = route_cost(problem, route.vehicle, route.stops)
     arrivals = arrival_offsets(problem, route.stops)
     rest = break_after(problem, route.stops)
-    # legs[k] k. durağa varış bacağıdır; son bacak depoya dönüş.
+    # legs[k] k. durağa varış bacağıdır; son bacak depoya dönüş. `timed` aynı bacakların
+    # trafikli süresidir (trafik yoksa serbest akışla aynı).
+    timed = leg_times(problem, route.stops)
     donus = m.legs[-1] if m.legs else None
     return RouteOut(
         vehicle_id=route.vehicle.id,
@@ -110,15 +113,16 @@ def _route(problem: Problem, route: Route) -> RouteOut:
                 sequence_no=k,
                 arrival_s=round(arrivals[k - 1], 1),
                 distance_from_prev_m=round(leg.distance_m, 2),
-                duration_from_prev_s=round(leg.duration_s, 1),
+                duration_from_prev_s=round(timed[k - 1], 1),
+                free_flow_from_prev_s=round(leg.duration_s, 1),
                 window_offset_s=_rounded(window_offset(problem, i, arrivals[k - 1])),
             )
             for k, (i, leg) in enumerate(zip(route.stops, m.legs, strict=False), start=1)
         ],
         return_distance_m=round(donus.distance_m, 2) if donus else 0.0,
-        return_duration_s=round(donus.duration_s, 1) if donus else 0.0,
+        return_duration_s=round(timed[-1], 1) if donus else 0.0,
         total_distance_m=round(m.distance_m, 2),
-        travel_time_s=round(m.travel_s, 1),
+        travel_time_s=round(sum(timed), 1),
         service_time_s=round(m.service_s, 1),
         total_duration_s=round(c.duration_s, 1),
         total_load_kg=round(m.load_kg, 2),
