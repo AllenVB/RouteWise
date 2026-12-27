@@ -12,7 +12,9 @@ function SummaryTable({ label, summary, vehicles }: {
         <thead>
           <tr>
             <th>Yöntem</th><th>Olurlu</th><th>Ort. sapma</th><th>Medyan sapma</th><th>En iyi bilinene eşit</th>
-            <th>Yöntemler içinde en iyi</th>{vehicles && <th>Ort. araç</th>}<th>Medyan süre</th>
+            <th>Yöntemler içinde en iyi</th>
+            {vehicles && <><th>Ort. araç</th><th>En iyi bilinenden fazla araç (ort.)</th></>}
+            <th>Medyan süre</th>
           </tr>
         </thead>
         <tbody>
@@ -24,7 +26,7 @@ function SummaryTable({ label, summary, vehicles }: {
               <td>{formatPct(s.medianGapPct)}</td>
               <td>{s.atBks}</td>
               <td>{s.best}</td>
-              {vehicles && <td>{formatNum(s.meanVehicles)}</td>}
+              {vehicles && <><td>{formatNum(s.meanVehicles)}</td><td>{formatNum(s.meanExtraVehicles)}</td></>}
               <td>{formatMs(s.medianTimeMs)}</td>
             </tr>
           ))}
@@ -153,7 +155,10 @@ export function LabResults({ data }: { data: Results }) {
           <p>
             56 örnek, 100 müşteri: C (kümelenmiş), R (rastgele), RC (karma); 1 dar, 2 geniş aralık. Literatürde amaç önce
             <b> araç sayısı</b>, sonra mesafedir: burada her araç {formatNum(data.vehicleWeight)} birim mesafe sayılır.
-            Sapma en iyi bilinen mesafeye göre; en iyi bilinenden az araç kullanan çözüm daha fazla yol gidebilir.
+            Sapma yalnız mesafeye bakar: en iyi bilinenden <b>fazla</b> araç kullanan çözüm daha kısa yol gidip eksi
+            sapma alabilir, bu yüzden sapmayı araç sütunuyla birlikte okuyun. "En iyi bilinene eşit" sayılması için
+            mesafe en iyi bilinenden uzun olmamalı ve araç sayısı ondan fazla olmamalıdır. Yöntemlerin asıl sıralaması
+            araç ağırlıklı amaçtır: aşağıdaki testler onu sınar.
           </p>
           <SummaryTable label="VRPTW özet" summary={data.vrptw.summary} vehicles />
           <h3>Anlamlılık testleri (araç ağırlıklı amaç üzerinden)</h3>
@@ -181,18 +186,25 @@ export function LabResults({ data }: { data: Results }) {
           <h2>Bulgu: filo büyüklüğünün etkisi</h2>
           <p>
             Aynı CVRP örnekleri, iki filo: optimumdaki araç sayısı + {data.fleetSlack} ve "sınırsız" (müşteri sayısı kadar
-            araç). RouteWise'ın rastgele hamleleri boş araçlara da dağıldığı için büyük filoda arama seyrelir; ALNS
-            durakları söküp en ucuz yere koyduğundan filodan pek etkilenmez.
+            araç). Büyük filo arama alanını büyütür: boş araçlara yapılan hamleler de denenir. Sapma iki filoda
+            yakınsa yöntem filo büyüklüğüne duyarsızdır; bedeli süre sütununda görünür.
           </p>
           <div className="table-wrap">
             <table aria-label="Filo karşılaştırması">
-              <thead><tr><th>Yöntem</th><th>Sınırlı filo: ort. sapma</th><th>Sınırsız filo: ort. sapma</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Yöntem</th><th>Sınırlı filo: ort. sapma</th><th>Sınırsız filo: ort. sapma</th>
+                  <th>Sınırlı filo: medyan süre</th><th>Sınırsız filo: medyan süre</th>
+                </tr>
+              </thead>
               <tbody>
                 {Object.keys(data.fleet.limited).map((m) => (
                   <tr key={m}>
                     <td><b>{anyLabel(m)}</b></td>
                     <td>{formatPct(data.fleet?.limited[m]?.meanGapPct)}</td>
                     <td>{formatPct(data.fleet?.unlimited[m]?.meanGapPct)}</td>
+                    <td>{formatMs(data.fleet?.limited[m]?.medianTimeMs)}</td>
+                    <td>{formatMs(data.fleet?.unlimited[m]?.medianTimeMs)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -206,13 +218,15 @@ export function LabResults({ data }: { data: Results }) {
           <h2>Sert ve esnek saat aralığı</h2>
           <p>
             Aynı Solomon örnekleri, RouteWise ile iki modelde: <b>sert</b> (erken gelen bekler, geç kalmak yasak) ve
-            RouteWise'ın günlük planlamada kullandığı <b>esnek</b> model (geç kalmaya dakika başı ceza). Esnek model daha
-            az araç ve yolla kapatabilir; bedeli aralık dışında kalan teslimlerdir.
+            RouteWise'ın günlük planlamada kullandığı <b>esnek</b> model (aralığın dışına, erken ya da geç, dakika başı
+            ceza; araç beklemez). İki model farklı problemdir: esnek modelde erken varmak da cezalı olduğundan sert
+            modelin "erken gel, bekle" çözümü orada ucuz değildir. Esnek model genelde daha az araçla kapatır; bedeli
+            uzayan yol ve aralık dışında kalan teslimlerdir.
           </p>
           <div className="table-wrap">
             <table aria-label="Aralık modelleri">
               <thead>
-                <tr><th>Örnek</th><th>Model</th><th>Araç</th><th>Mesafe</th><th>Aralık dışı durak</th><th>Toplam gecikme</th></tr>
+                <tr><th>Örnek</th><th>Model</th><th>Araç</th><th>Mesafe</th><th>Geç kalınan durak</th><th>Aralık dışı toplam süre</th></tr>
               </thead>
               <tbody>
                 {data.windows.map((w) => (

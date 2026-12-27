@@ -180,6 +180,10 @@ def _summarize(rows: list[dict], label: str, labels: Iterable[str], reference: s
     for m in labels:
         cells = [t["results"][m] for t in table]
         ok = [c for c in cells if c["feasible"]]
+        # Solomon'da sıralama önce araç sayısıdır: en iyi bilinenden çok araçla daha kısa yol "ulaşmak" sayılmaz.
+        paired = [(t["bksVehicles"], t["results"][m]) for t in table if t["results"][m]["feasible"]]
+        extra = [c["vehicles"] - v for v, c in paired if v is not None]
+        at_bks = sum(1 for v, c in paired if c["gapPct"] <= 1e-6 and (v is None or c["vehicles"] <= v))
         best_count = 0
         for t in table:
             feas = {k: v for k, v in t["results"].items() if v["feasible"]}
@@ -189,9 +193,10 @@ def _summarize(rows: list[dict], label: str, labels: Iterable[str], reference: s
             "feasible": len(ok), "instances": len(cells),
             "meanGapPct": statistics.fmean(c["gapPct"] for c in ok) if ok else None,
             "medianGapPct": _median(c["gapPct"] for c in ok),
-            "atBks": sum(1 for c in ok if c["gapPct"] <= 1e-6),
+            "atBks": at_bks,
             "best": best_count,
             "meanVehicles": statistics.fmean(c["vehicles"] for c in ok) if ok else None,
+            "meanExtraVehicles": statistics.fmean(extra) if extra else None,
             "medianTimeMs": _median(c["timeMs"] for c in ok),
         }
 

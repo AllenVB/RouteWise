@@ -232,6 +232,22 @@ class TestSuite:
         assert {(t["candidate"], t["reference"]) for t in out["tests"]} >= {("ROUTEWISE", "SAVINGS")}
         assert out["instances"][0]["results"]["SAVINGS"]["gapPct"] == pytest.approx(5.0)
 
+    def test_at_bks_requires_no_more_vehicles_than_bks(self):
+        inst = I.get("r201")
+        short = inst.bks_distance * 0.9
+        rows = [
+            {"instance": "r201", "method": "ROUTEWISE", "feasible": True, "objective": short + 8000,
+             "distance": short, "vehicles": inst.bks_vehicles + 4, "timeMs": 1.0},
+            {"instance": "r201", "method": "ALNS", "feasible": True, "objective": inst.bks_distance + 4000,
+             "distance": inst.bks_distance, "vehicles": inst.bks_vehicles, "timeMs": 1.0},
+        ]
+
+        s = suite._summarize(rows, "method", ["ROUTEWISE", "ALNS"], None)["summary"]
+
+        assert s["ROUTEWISE"]["atBks"] == 0 and s["ROUTEWISE"]["meanExtraVehicles"] == pytest.approx(4)
+        assert s["ROUTEWISE"]["meanGapPct"] == pytest.approx(-10)
+        assert s["ALNS"]["atBks"] == 1 and s["ALNS"]["meanExtraVehicles"] == pytest.approx(0)
+
     def test_infeasible_rows_are_kept(self):
         rows = [{"instance": "r101", "method": "NAIVE", "feasible": False, "error": "x"}]
 
