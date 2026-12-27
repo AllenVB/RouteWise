@@ -18,11 +18,23 @@ kilitler.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .model import DEPOT, InfeasibleError, Problem, Vehicle
-from .objective import after_service, route_duration, route_objective
+from .objective import (
+    BALANCED,
+    SECONDS_PER_TL,
+    SPREAD,
+    TIME,
+    after_service,
+    late_stops,
+    on_time,
+    route_duration,
+    route_objective,
+    service_start,
+)
 
 MAX_STOPS = 10
 EPS = 1e-9
@@ -63,7 +75,24 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
         fixed = vehicle.fixed_cost_per_day
         per_wait = c.priority_penalty / 3600.0
 
-    timed = problem.timed
+    # Amaç hedefe göre kurulur (route_objective ile aynı): maliyet hedefinde para + öncelik
+    # cezası; süre hedefinde rota süresi + paranın süre karşılığı; dengelide ikisi ölçekli.
+    # Üçünde de önekin değeri yalnızca büyür, sınır alt sınırdır.
+    balanced = problem.goal == BALANCED and problem.balance is not None
+    timing = problem.goal == TIME
+    money_k = SECONDS_PER_TL / SPREAD
+
+    def bound_of(nd: float, done: float, nrest: float, waits: float) -> float:
+        money = nd * per_m + (done - nrest) * per_s + fixed
+        if timing:
+            return done + (money_k * money if c is not None else 0.0)
+        if balanced:
+            cost_ref, time_ref = problem.balance  # type: ignore[misc]
+            return (money + waits * per_wait) / cost_ref + done / time_ref if c is not None else done / time_ref
+        return money + waits * per_wait
+
+    # Yaprakta hızlı toplam yalnızca maliyet hedefinde ve saate bağlı terim yokken geçerlidir.
+    timed = problem.timed or timing or balanced
     tr = problem.traffic
     best_cost = float("inf")
     best_order: list[int] | None = None
@@ -80,8 +109,8 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
         explored += 1
         if not left:
             if timed:
-                # Mola ve aralık cezası sıraya bağlı: yaprakta gerçek değer. Dallardaki
-                # sınır ikisini de saymaz, ikisi de negatif olmadığından alt sınır kalır.
+                # Mola, aralık cezası ve hedef ölçeği sıraya bağlı: yaprakta gerçek değer.
+                # Dallardaki sınır bunları saymaz, hepsi negatif olmadığından alt sınır kalır.
                 if limit is not None and route_duration(problem, order) > limit + 1e-6:
                     return
                 total = route_objective(problem, vehicle, order)
@@ -92,6 +121,8 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
                 total = (dist + d[prev][DEPOT]) * per_m + fixed + weighted * per_wait
                 # Maliyet modeli yoksa amaç yalnızca mesafedir (route_objective ile aynı).
                 total += back_clock * per_s
+            if not math.isfinite(total):
+                return       # sert aralıkta geç kalınan sıra
             if total < best_cost - EPS or best_order is None:
                 best_cost = total
                 best_order = list(order)
@@ -99,6 +130,11 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
         for j in sorted(left):
             # Trafikte bacak süresi çıkış anına bağlı; önek saati (mola dahil) bilindiği için kesin.
             arrive = clock + (t[prev][j] if tr is None else problem.travel_s(prev, j, clock))
+            # Sert aralık: önek saati kesin olduğundan geç varış bu sıranın olursuzluğudur;
+            # erken varışta bekleme de önekte sayılır (sınır yine alt sınırdır).
+            if not on_time(problem, j, arrive):
+                continue
+            arrive = service_start(problem, j, arrive)
             # Mola önekte sayılır: trafikte bir sonraki bacağın saatini o belirler. Sayılmasaydı
             # önek saati gerçeğinden büyük çıkabilir, sınır da geçerli olmazdı.
             done, took = after_service(problem, arrive + svc[j], rest > 0)
@@ -109,7 +145,7 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
             nw = weighted + prio[j] * arrive
             np_left = prio_left - prio[j]
             # Mola ücretlendirilmez: ücretli süre saatten molayı düşer.
-            bound = nd * per_m + (done - nrest) * per_s + fixed + (nw + np_left * done) * per_wait
+            bound = bound_of(nd, done, nrest, nw + np_left * done)
             if bound > best_cost + EPS:
                 continue
             left.remove(j)
@@ -125,6 +161,8 @@ def exhaustive_tour(problem: Problem, vehicle: Vehicle, stops: Sequence[int],
 
 
 def _fits(problem: Problem, stops: Sequence[int]) -> bool:
+    if late_stops(problem, stops):
+        return False
     if problem.max_duration_s is None:
         return True
     return route_duration(problem, stops) <= problem.max_duration_s + 1e-6

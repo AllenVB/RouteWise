@@ -88,7 +88,7 @@ public class AnalyticsRepository {
                 SELECT r.algorithm, r.gap_pct
                 FROM tour_comparison_runs r JOIN comparisons c ON c.id = r.comparison_id
                 WHERE c.experiment_id = :id AND r.reference_is_optimal AND r.feasible AND r.gap_pct IS NOT NULL
-                ORDER BY array_position(ARRAY['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE']::varchar[],
+                ORDER BY array_position(ARRAY['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE', 'HELD_KARP']::varchar[],
                                         r.algorithm), c.scenario_seed
                 """)
                 .setParameter("id", experimentId)

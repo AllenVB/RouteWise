@@ -56,6 +56,8 @@ public class ExperimentRunner {
     static final double ALPHA = 0.05;
     static final String CANDIDATE = "ROUTEWISE";
     static final String OPTIMUM = "DFS_EXHAUSTIVE";
+    /** Second exact method (dynamic programming); same optimum as OPTIMUM wherever both run. */
+    static final String DP_OPTIMUM = "HELD_KARP";
     static final List<String> BASELINES = List.of("NAIVE", "GREEDY_NN", "SAVINGS");
 
     private final ExperimentRepository experiments;
@@ -186,7 +188,7 @@ public class ExperimentRunner {
                 })
                 .toList();
 
-        List<String> order = List.of("NAIVE", "GREEDY_NN", "SAVINGS", CANDIDATE, OPTIMUM);
+        List<String> order = List.of("NAIVE", "GREEDY_NN", "SAVINGS", CANDIDATE, OPTIMUM, DP_OPTIMUM);
         List<AlgorithmStats> stats = order.stream().map(alg -> {
             List<TourAlgorithmOut> ok = usable.stream().map(m -> m.get(alg))
                     .filter(a -> a != null && a.feasible() && a.gapPct() != null).toList();

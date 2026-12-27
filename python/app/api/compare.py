@@ -2,8 +2,8 @@
 Karşılaştırma uçları — backend tarafından çağrılır, dışarıya açılmaz.
 
 Seviye 1: aynı kaynak-hedef çiftinde Dijkstra, A*, BFS ve DFS.
-Seviye 2: tek aracın tur sırası — NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE ve
-n ≤ 10 ise DFS_EXHAUSTIVE (kesin optimum). Sonuçlar kalıcı değildir; backend kaydeder.
+Seviye 2: tek aracın tur sırası — NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE; n ≤ 10 ise
+DFS_EXHAUSTIVE, n ≤ 18 ise HELD_KARP (ikisi de kesin optimum). Sonuçlar kalıcı değildir; backend kaydeder.
 """
 
 from __future__ import annotations
@@ -105,6 +105,7 @@ def tour_response(problem, cmp, repeats: int) -> TourCompareResponse:
         reference_algorithm=cmp.reference,
         reference_is_optimal=cmp.reference_is_optimal,
         exhaustive_skipped=cmp.exhaustive_skipped,
+        held_karp_skipped=cmp.held_karp_skipped,
         results=results,
         unassigned=[UnassignedOut(stop_id=problem.stop(i).id, reason=why) for i, why in sorted(cmp.unassigned.items())],
     )

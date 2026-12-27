@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from .api import analysis as analysis_api
 from .api import compare as compare_api
 from .api import geometry as geometry_api
+from .api import lab as lab_api
 from .api import matrix as matrix_api
 from .api import optimize as optimize_api
 from .config import settings
@@ -72,6 +73,7 @@ app.include_router(optimize_api.router)
 app.include_router(geometry_api.router)
 app.include_router(compare_api.router)
 app.include_router(analysis_api.router)
+app.include_router(lab_api.router)
 
 
 @app.get("/health", tags=["sistem"])

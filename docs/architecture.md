@@ -333,9 +333,24 @@ optimumundan sapma (%).
 | **Clarke-Wright savings** | Klasik kurucu heuristik, RouteWise'ın 1. adımı |
 | **RouteWise** | Projenin kendi algoritması |
 | **DFS-exhaustive** (n ≤ 10) | Tam arama → **gerçek optimum** |
+| **Held-Karp** (n ≤ 18) | Dinamik programlama, 2ⁿ·n² → **gerçek optimum**; amaç saate bağlıysa (aralık, mola, trafik) koşmaz |
 
 DFS burada meşrudur: backtracking ile tüm permütasyonları gezer. "RouteWise, gerçek
-optimumun %X içinde" diyebilmeyi sağlar — raporun en güçlü nicel iddiası.
+optimumun %X içinde" diyebilmeyi sağlar — raporun en güçlü nicel iddiası. Held-Karp aynı
+optimumu alt kümeler üzerinden bulur; ikisi birlikte koştuğunda sonuçları eşit olmak
+zorundadır (ayrışırsa karşılaştırma hata verir).
+
+### Seviye 3 — Standart test setleri (algoritma laboratuvarı)
+
+Kendi senaryolarımızın ötesinde, literatürün herkesin ölçtüğü örnekleri: **CVRPLIB Augerat
+A** (27 CVRP, kanıtlı optimum) ve **Solomon** (56 VRPTW, sert saat aralığı). Veriler
+`python/app/lab/data` altında, kaynakları `README.md`'de. Yöntemler: Naive, Nearest
+Neighbor, Clarke-Wright, küme önce-rota sonra (kapasiteli k-medoid), tabu arama, **ALNS**
+(Ropke ve Pisinger, 2006) ve RouteWise. Deney paketi (`python -m app.lab.suite`) sabit
+tohumlarla koşar: CVRP ve VRPTW karşılaştırması, RouteWise bileşen ablasyonu, filo
+büyüklüğü etkisi, sert ve esnek aralık, Monte Carlo dayanıklılık (tamponlu plan) ve kesin
+yöntemlerin süre ölçeklenmesi. Sonuç dosyası arayüzde **Laboratuvar** ekranında tablo ve
+grafiklerle gösterilir; aynı ekrandan tek örnekte canlı koşu yapılır.
 
 Metrikler: toplam mesafe, süre, yakıt (L), maliyet (TL), araç sayısı, hesaplama süresi (ms),
 optimumdan sapma (%).

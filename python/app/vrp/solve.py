@@ -32,14 +32,17 @@ from .feasibility import violations
 from .localsearch.state import RouteSet
 from .metaheuristic.simulated_annealing import AnnealParams
 from .model import DEPOT, InfeasibleError, Problem, Solution
-from .objective import route_duration
+from .objective import late_stops, route_duration
 from .routewise import routewise
 
 UNREACHABLE = "UNREACHABLE"
 # Depoya gidip tek başına teslim edip dönmek bile çalışma gününü aşıyor.
 EXCEEDS_WORKDAY = "EXCEEDS_WORKDAY"
+# Sert aralıkta depodan doğrudan gidilse bile aralık sonundan sonra varılıyor.
+WINDOW_UNREACHABLE = "WINDOW_UNREACHABLE"
 
-__all__ = ["Algorithm", "EXCEEDS_WORKDAY", "InfeasibleError", "Outcome", "UNREACHABLE", "solve"]
+__all__ = ["Algorithm", "EXCEEDS_WORKDAY", "InfeasibleError", "Outcome", "UNREACHABLE", "WINDOW_UNREACHABLE",
+           "solve"]
 
 
 class Algorithm(str, Enum):
@@ -125,6 +128,8 @@ def _split_reachable(problem: Problem) -> tuple[list[int], dict[int, str]]:
     for i in range(1, problem.size + 1):
         if not (problem.reachable(DEPOT, i) and problem.reachable(i, DEPOT)):
             unassigned[i] = UNREACHABLE
+        elif late_stops(problem, [i]):
+            unassigned[i] = WINDOW_UNREACHABLE
         elif limit is not None and route_duration(problem, [i]) > limit + 1e-6:
             unassigned[i] = EXCEEDS_WORKDAY
         else:

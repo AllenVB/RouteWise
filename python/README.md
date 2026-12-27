@@ -39,6 +39,10 @@ genel API'nin (frontend ↔ backend) parçası değildir.
 | `POST /internal/matrix` | `{nodeIds}` → mesafe (m) / süre (s) matrisi, ulaşılamaz hücre `null` |
 | `POST /internal/optimize` | depo + duraklar + araç + **matris** → optimize tur **ve** naive baseline |
 | `POST /internal/route-geometry` | ziyaret sırasıyla `nodeIds` → bacak bacak `[boylam, enlem]` koordinatları |
+| `GET /internal/lab/instances` | Standart test örnekleri (CVRPLIB A, Solomon) |
+| `GET /internal/lab/results` | `app/lab/results/lab-results.json` (deney paketi çıktısı); yoksa 404 `LAB_RESULTS_MISSING` |
+| `POST /internal/lab/solve` | Tek örnek, tek yöntem, hızlı bütçe; olurlu çözüm yoksa `feasible: false` |
+| `POST /internal/lab/robustness` | Planı (tamponla) kur, Monte Carlo ile yeniden yürüt |
 
 `/internal/optimize` matrisi yeniden hesaplamaz: backend cache'ten okuyup gönderir.
 Hata ayrımı backend'in kataloğunu izler:
@@ -93,6 +97,23 @@ Depoyla gidiş-dönüş yolu olmayan duraklar hata değildir: `unassigned` liste
 
 Gerçek grafla duman testi (29.10.2026, 10 rastgele düğüm, tohum 42): nearest neighbor
 86,35 km, naive 100,04 km; geometri uzunluğu optimize toplamıyla birebir aynı.
+
+## Algoritma laboratuvarı
+
+`app/lab`: standart test setleri (`data/`, kaynaklar `data/README.md`), yöntemler
+(`methods.py`: NAIVE, GREEDY_NN, SAVINGS, CLUSTER, TABU, ALNS, ROUTEWISE), RouteWise ablasyon
+varyantları, Monte Carlo dayanıklılık (`robustness.py`) ve deney paketi (`suite.py`).
+
+```bash
+# Tam paket: 3 tohum, 3 işçi; yarıda kalırsa önbellekten devam eder
+docker compose exec -T python python -m app.lab.suite --seeds 3 --workers 3
+# Yalnızca bazı deneyler, hızlı bütçe
+docker compose exec -T python python -m app.lab.suite --quick --only exact,windows
+```
+
+Çıktı `app/lab/results/lab-results.json`; arayüzde Laboratuvar ekranı bunu gösterir.
+Problem modelinde `hard_windows=True` sert saat aralığıdır (erken gelen bekler, geç varış
+olursuz); günlük planlama esnek modelde kalır.
 
 ## Dijkstra'nın pgRouting ile doğrulanması
 

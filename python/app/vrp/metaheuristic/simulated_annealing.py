@@ -20,11 +20,14 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ..localsearch import exchange, or_opt, relocate, two_opt, two_opt_star, vehicle_swap
-from ..localsearch.state import RouteSet
+from ..localsearch.state import Changes, RouteSet
 from . import ruin_recreate
+
+RandomMove = Callable[[RouteSet, random.Random], Changes | None]
 
 RANDOM_OPERATORS = (
     two_opt.random_neighbor,
@@ -47,11 +50,15 @@ class AnnealParams:
 
 
 def anneal(rs: RouteSet, rng: random.Random, params: AnnealParams = AnnealParams(),
-           warm: bool = False) -> int:
-    """`rs`'i yerinde bulunan en iyi çözüme getirir; kabul edilen hamle sayısını döner."""
-    if params.iterations <= 0:
+           warm: bool = False, operators: Sequence[RandomMove] = RANDOM_OPERATORS) -> int:
+    """
+    `rs`'i yerinde bulunan en iyi çözüme getirir; kabul edilen hamle sayısını döner.
+
+    `operators`: rastgele hamle üreticileri (ablasyon deneyi bir kısmını kapatır).
+    """
+    if params.iterations <= 0 or not operators:
         return 0
-    t0 = _initial_temperature(rs, rng, params)
+    t0 = _initial_temperature(rs, rng, params, operators)
     if t0 <= 0:
         return 0                      # hiç olurlu kötüleşme yok: arama uzayı kilitli
     if warm:
@@ -64,7 +71,7 @@ def anneal(rs: RouteSet, rng: random.Random, params: AnnealParams = AnnealParams
     accepted = 0
 
     for _ in range(params.iterations):
-        op = rng.choice(RANDOM_OPERATORS)
+        op = rng.choice(operators)
         changes = op(rs, rng)
         temperature *= alpha
         if changes is None:
@@ -83,11 +90,12 @@ def anneal(rs: RouteSet, rng: random.Random, params: AnnealParams = AnnealParams
     return accepted
 
 
-def _initial_temperature(rs: RouteSet, rng: random.Random, params: AnnealParams) -> float:
+def _initial_temperature(rs: RouteSet, rng: random.Random, params: AnnealParams,
+                         operators: Sequence[RandomMove] = RANDOM_OPERATORS) -> float:
     """Kötüleştiren olurlu komşuların ortalamasına göre; durumu değiştirmez."""
     uphill: list[float] = []
     for _ in range(params.calibration_samples):
-        changes = rng.choice(RANDOM_OPERATORS)(rs, rng)
+        changes = rng.choice(operators)(rs, rng)
         if changes is None:
             continue
         d = rs.delta(changes)

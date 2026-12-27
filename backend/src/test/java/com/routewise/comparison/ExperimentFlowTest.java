@@ -99,7 +99,7 @@ class ExperimentFlowTest extends ApiTest {
             stops.add(new StopIn(i, 1000 + i, 3.0, 180, 0));
         }
         return new TourScenarioResult(r.seed(), stops, new TourCompareResult(r.repeats(), List.of(r.seed()),
-                "DFS_EXHAUSTIVE", true, null, out, List.of()));
+                "DFS_EXHAUSTIVE", true, null, out, List.of(), null));
     }
 
     private static PairedResult paired(PairedRequest req) {
@@ -224,7 +224,7 @@ class ExperimentFlowTest extends ApiTest {
         var runner = new ExperimentRunner(null, null, optimizer, null, null, null, null, null, true);
         TourCompareResult optimal = scenario(new TourScenarioRequest(1, 3, 5, 1000, null, null, null, 1)).comparison();
         TourCompareResult bestFound = new TourCompareResult(1, List.of(4L), "ROUTEWISE", false, "11 durak",
-                optimal.results().subList(0, 4), List.of());
+                optimal.results().subList(0, 4), List.of(), "Mola");
 
         ExperimentRunner.Summary s = runner.summarize(List.of(optimal, bestFound));
 

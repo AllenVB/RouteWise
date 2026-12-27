@@ -142,7 +142,7 @@ export const planSchema = z.object({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-export const algorithmSchema = z.enum(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE']);
+export const algorithmSchema = z.enum(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE', 'HELD_KARP']);
 export type Algorithm = z.infer<typeof algorithmSchema>;
 
 export const excludedShipmentSchema = z.object({

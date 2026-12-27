@@ -57,7 +57,7 @@ export function useComparePath() {
 
 // --- Seviye 2: tur sırası ------------------------------------------------------
 
-export const tourAlgorithmSchema = z.enum(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE']);
+export const tourAlgorithmSchema = z.enum(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE', 'HELD_KARP']);
 export type TourAlgorithm = z.infer<typeof tourAlgorithmSchema>;
 
 const solutionSchema = z.object({
@@ -80,6 +80,8 @@ export const tourComparisonSchema = z.object({
   referenceAlgorithm: tourAlgorithmSchema.nullable(),
   referenceIsOptimal: z.boolean(),
   exhaustiveSkipped: z.string().nullable(),
+  /** Held-Karp neden koşmadı (18 durak üstü ya da amaç saate bağlı); eski kayıtlarda yok. */
+  heldKarpSkipped: z.string().nullish(),
   results: z.array(z.object({
     algorithm: tourAlgorithmSchema,
     feasible: z.boolean(),

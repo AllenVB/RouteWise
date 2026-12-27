@@ -12,6 +12,7 @@ Kısıtlar:
   - filo: her araç en fazla bir rota sürer, yalnızca problemdeki araçlar
   - çalışma günü: rota süresi (yol + teslim + mola + dönüş) `max_duration_s`'i aşamaz
   - iş yükü: bir rotadaki durak sayısı `max_stops_per_route`'u aşamaz
+  - sert zaman aralığı (`hard_windows`): hiçbir durağa aralık sonundan sonra varılmaz
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from collections.abc import Iterable
 from itertools import pairwise
 
 from .model import DEPOT, Problem, Route, Solution
-from .objective import route_duration
+from .objective import late_stops, route_duration
 
 # NUMERIC(8,2) ağırlıkların toplamında kayan nokta hatası kapasiteyi
 # "aşmış" göstermesin.
@@ -78,6 +79,8 @@ def violations(problem: Problem, solution: Solution, expected: Iterable[int]) ->
             found.append(f"arac {r.vehicle.id}: {len(r.stops)} durak > kurye basina en fazla {cap}")
         if not drivable(problem, r):
             found.append(f"arac {r.vehicle.id}: yolu olmayan bacak var")
+        elif late := late_stops(problem, r.stops):
+            found.append(f"arac {r.vehicle.id}: sert araliga gec kalinan duraklar {late}")
         elif not duration_ok(problem, r):
             found.append(f"arac {r.vehicle.id}: sure {route_duration(problem, r.stops):.0f} s "
                          f"> calisma gunu {problem.max_duration_s:.0f} s")

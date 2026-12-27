@@ -28,17 +28,50 @@ from __future__ import annotations
 
 import random
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 
-from .construction.insertion import insert_cheapest
+from .construction.insertion import insert_cheapest, insertion_fleet
 from .construction.naive import naive_fleet
 from .construction.nearest_neighbor import nearest_neighbor_fleet
 from .construction.savings import savings
 from .localsearch import or_opt, relocate, two_opt
-from .localsearch.search import Neighborhood, local_search
+from .localsearch.search import OPERATORS, Neighborhood, local_search
 from .localsearch.state import Changes, RouteSet
-from .metaheuristic.simulated_annealing import AnnealParams, anneal
+from .metaheuristic import ruin_recreate
+from .metaheuristic.simulated_annealing import RANDOM_OPERATORS, AnnealParams, RandomMove, anneal
 from .model import InfeasibleError, Problem
 from .objective import route_duration
+
+
+@dataclass(frozen=True)
+class Variant:
+    """
+    RouteWise'ın parçaları — ablasyon deneyi her birini ayrı kapatıp katkısını ölçer.
+    Varsayılan değerler tam RouteWise'dır; günlük planlama hep onu kullanır.
+    """
+
+    multi_start: bool = True             # False: yalnızca Clarke-Wright'tan başla
+    anneal: bool = True                  # False: yalnızca yerel arama
+    ruin_recreate: bool = True           # SA'nın büyük komşuluk hamlesi
+    two_opt_star: bool = True            # araçlar arası kuyruk takası (yerel arama + SA)
+    vehicle_swap: bool = True            # rotayı başka araca geçirme (yerel arama + SA)
+    polish: bool = True                  # SA sonrası son yerel arama
+
+    def local_operators(self) -> tuple[Neighborhood, ...]:
+        return tuple(op for op in OPERATORS if self._keeps(op))
+
+    def anneal_operators(self) -> tuple[RandomMove, ...]:
+        return tuple(op for op in RANDOM_OPERATORS
+                     if self._keeps(op) and (self.ruin_recreate or op is not ruin_recreate.random_neighbor))
+
+    def _keeps(self, op: object) -> bool:
+        module = getattr(op, "__module__", "")
+        if not self.two_opt_star and module.endswith(".two_opt_star"):
+            return False
+        return self.vehicle_swap or not module.endswith(".vehicle_swap")
+
+
+FULL = Variant()
 
 
 def routewise(
@@ -47,6 +80,7 @@ def routewise(
     seed: int,
     params: AnnealParams = AnnealParams(),
     warm_start: Sequence[Sequence[int]] | None = None,
+    variant: Variant = FULL,
 ) -> RouteSet:
     if warm_start is not None:
         rs, touched = _from_warm_start(problem, stops, warm_start)
@@ -55,9 +89,12 @@ def routewise(
 
     if problem.goal == "BALANCED":
         problem = problem.with_goal("BALANCED", _balance_refs(problem, stops))
-    rs = _best_start(problem, stops)
-    anneal(rs, random.Random(seed), params)
-    local_search(rs)
+    ls_ops = variant.local_operators()
+    rs = _best_start(problem, stops, variant.multi_start, ls_ops)
+    if variant.anneal:
+        anneal(rs, random.Random(seed), params, operators=variant.anneal_operators())
+    if variant.polish:
+        local_search(rs, ls_ops)
     return rs
 
 
@@ -91,7 +128,8 @@ def _compared_starts(as_compared: Problem, stops: Sequence[int]) -> Iterator[lis
         yield routes
 
 
-def _best_start(problem: Problem, stops: Sequence[int]) -> RouteSet:
+def _best_start(problem: Problem, stops: Sequence[int], multi_start: bool = True,
+                operators: tuple[Neighborhood, ...] = OPERATORS) -> RouteSet:
     """
     Çok başlangıçlı kurulum: karşılaştırılan her kurucu çözüm (Clarke-Wright, en
     yakın komşu, geliş sırası) yerel aramayla iyileştirilir, en düşük amaçlı olan
@@ -105,11 +143,17 @@ def _best_start(problem: Problem, stops: Sequence[int]) -> RouteSet:
     best: RouteSet | None = None
     for routes in _compared_starts(problem.with_goal("COST"), stops):
         rs = RouteSet(problem, routes)
-        local_search(rs)
+        local_search(rs, operators)
         if best is None or rs.total < best.total - 1e-9:
             best = rs
+        if not multi_start:
+            break                 # ablasyon: yalnızca ilk aday (Clarke-Wright)
     if best is None:
-        raise InfeasibleError("Hiçbir başlangıç çözümü kurulamadı.")
+        # Karşılaştırılan kurucuların hiçbiri olurlu değil (ör. sıkı sert aralık): sıralı
+        # en ucuz ekleme dener; o da kuramazsa girdi bu filoyla çözülemez.
+        rs = RouteSet(problem, insertion_fleet(problem, stops))
+        local_search(rs, operators)
+        best = rs
     return best
 
 

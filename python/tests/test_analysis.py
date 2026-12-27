@@ -111,7 +111,8 @@ class TestApi:
         assert b["seed"] == 11 and len(b["stops"]) == 7
         cmp = b["comparison"]
         assert cmp["referenceIsOptimal"] is True and cmp["seeds"] == [11, 12]
-        assert {x["algorithm"] for x in cmp["results"]} == {"NAIVE", "GREEDY_NN", "SAVINGS", "ROUTEWISE", "DFS_EXHAUSTIVE"}
+        assert {x["algorithm"] for x in cmp["results"]} == {"NAIVE", "GREEDY_NN", "SAVINGS", "ROUTEWISE", "DFS_EXHAUSTIVE",
+                                                            "HELD_KARP"}
         assert all(x["gapPct"] >= 0 for x in cmp["results"] if x["feasible"])
         # Aynı tohum aynı senaryo, aynı sonuç.
         again = client.post("/internal/experiments/tour-scenario", json=self.body()).json()

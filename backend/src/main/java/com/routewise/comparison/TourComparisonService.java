@@ -103,7 +103,7 @@ public class TourComparisonService {
                                  int stopCount, int repeats, List<Long> seeds, String referenceAlgorithm,
                                  boolean referenceIsOptimal, String exhaustiveSkipped,
                                  List<TourAlgorithmOut> results, List<UnassignedOut> unassigned,
-                                 List<ExcludedShipment> excluded) implements ComparisonView {}
+                                 List<ExcludedShipment> excluded, String heldKarpSkipped) implements ComparisonView {}
 
     record Params(Long vehicleId, List<Long> shipmentIds, int repeats, Long randomSeed,
                   List<ExcludedShipment> excluded) {}
@@ -205,7 +205,8 @@ public class TourComparisonService {
     private TourComparison toView(Comparison c, Params p, TourCompareResult r) {
         return new TourComparison(c.getId(), c.getLevel(), c.getCreatedAt(), c.getPlanId(), p.vehicleId(),
                 p.shipmentIds().size() - r.unassigned().size(), p.repeats(), r.seeds(), r.referenceAlgorithm(),
-                r.referenceIsOptimal(), r.exhaustiveSkipped(), r.results(), r.unassigned(), p.excluded());
+                r.referenceIsOptimal(), r.exhaustiveSkipped(), r.results(), r.unassigned(), p.excluded(),
+                r.heldKarpSkipped());
     }
 
     private Vehicle vehicle(Depot depot, Long vehicleId) {

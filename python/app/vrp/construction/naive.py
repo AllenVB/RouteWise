@@ -17,7 +17,7 @@ from collections.abc import Sequence
 
 from ..localsearch.state import RouteSet
 from ..model import DEPOT, Problem, Route, Vehicle
-from ..objective import after_service
+from ..objective import after_service, on_time, service_start
 from .insertion import insert_cheapest
 
 
@@ -42,9 +42,10 @@ def naive_fleet(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
             if cap is not None and len(routes[k]) >= cap:
                 continue
             last = routes[k][-1] if routes[k] else DEPOT
-            arrive_done, took = after_service(
-                problem, clock[k] + problem.travel_s(last, i, clock[k]) + svc[i], rested[k])
-            fits_time = limit is None or arrive_done + problem.travel_s(i, DEPOT, arrive_done) <= limit + 1e-6
+            arrival = clock[k] + problem.travel_s(last, i, clock[k])
+            arrive_done, took = after_service(problem, service_start(problem, i, arrival) + svc[i], rested[k])
+            fits_time = on_time(problem, i, arrival) and (
+                limit is None or arrive_done + problem.travel_s(i, DEPOT, arrive_done) <= limit + 1e-6)
             if load[k] + demand[i] <= v.capacity_kg + 1e-6 and fits_time:
                 routes[k].append(i)
                 load[k] += demand[i]

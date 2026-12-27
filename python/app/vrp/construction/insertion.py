@@ -7,8 +7,10 @@ temelidir: yeni gelen kargo mevcut rotaları dağıtmadan en ucuz yere girer.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ..localsearch.state import RouteSet
-from ..model import InfeasibleError
+from ..model import DEPOT, InfeasibleError, Problem
 
 
 def insert_cheapest(rs: RouteSet, stop: int) -> None:
@@ -26,3 +28,24 @@ def insert_cheapest(rs: RouteSet, stop: int) -> None:
     _, k, j = best
     route = rs.routes[k]
     rs.apply({k: route[:j] + [stop] + route[j:]})
+
+
+def insertion_fleet(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
+    """
+    Sıralı en ucuz ekleme: boş filodan başlar, her durak en ucuz olurlu konuma girer;
+    boş araç da adaydır, yani yeni rota ancak gerektiğinde (ya da ucuzsa) açılır.
+
+    Sıra: sert aralıkta aralığı en erken kapanan önce (sıkışık olanlar yer bulsun);
+    yoksa depodan en uzak önce (uzak noktalar rotaların iskeletini kursun).
+    Kurucuların sıkı zaman aralığında olurlu çözüm kuramadığı yerde çalışır.
+    """
+    d = problem.dist_rows
+    if problem.hard_windows and problem.has_windows:
+        hi = problem.window_hi
+        order = sorted(stops, key=lambda i: (hi[i], -(d[DEPOT][i] + d[i][DEPOT]), i))
+    else:
+        order = sorted(stops, key=lambda i: (-(d[DEPOT][i] + d[i][DEPOT]), i))
+    rs = RouteSet(problem, [[] for _ in problem.vehicles])
+    for i in order:
+        insert_cheapest(rs, i)
+    return rs.routes

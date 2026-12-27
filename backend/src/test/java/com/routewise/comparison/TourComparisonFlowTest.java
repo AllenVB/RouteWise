@@ -131,10 +131,12 @@ class TourComparisonFlowTest extends ApiTest {
         if (exact) {
             out.add(new TourAlgorithmOut("DFS_EXHAUSTIVE", true, null, solution("DFS_EXHAUSTIVE", 100), 35.0, 0.0,
                     null, null, null, 4321L));
+            out.add(new TourAlgorithmOut("HELD_KARP", true, null, solution("HELD_KARP", 100), 1.5, 0.0,
+                    null, null, null, 24L));
         }
         return new TourCompareResult(r.repeats(), List.of(7L, 8L, 9L).subList(0, r.repeats()),
                 exact ? "DFS_EXHAUSTIVE" : "ROUTEWISE", exact, exact ? null : "11 durak",
-                out, List.of());
+                out, List.of(), exact ? null : "Mola süreyi sıraya bağlıyor");
     }
 
     private ResultActions compare(String body) throws Exception {
@@ -157,7 +159,8 @@ class TourComparisonFlowTest extends ApiTest {
                 .andExpect(jsonPath("$.repeats").value(3))
                 .andExpect(jsonPath("$.referenceAlgorithm").value("DFS_EXHAUSTIVE"))
                 .andExpect(jsonPath("$.referenceIsOptimal").value(true))
-                .andExpect(jsonPath("$.results.length()").value(5))
+                .andExpect(jsonPath("$.results.length()").value(6))
+                .andExpect(jsonPath("$.heldKarpSkipped").doesNotExist())
                 .andExpect(jsonPath("$.results[3].randomSeed").value(8))
                 .andExpect(jsonPath("$.excluded[0].shipmentId").value(pending))
                 .andExpect(jsonPath("$.excluded[0].reason").value("ADDRESS_NOT_VERIFIED"))
@@ -180,13 +183,14 @@ class TourComparisonFlowTest extends ApiTest {
                 FROM tour_comparison_runs WHERE comparison_id = ? ORDER BY id
                 """, id);
         assertThat(rows).extracting(x -> x.get("algorithm"))
-                .containsExactly("NAIVE", "GREEDY_NN", "SAVINGS", "ROUTEWISE", "DFS_EXHAUSTIVE");
+                .containsExactly("NAIVE", "GREEDY_NN", "SAVINGS", "ROUTEWISE", "DFS_EXHAUSTIVE", "HELD_KARP");
         assertThat(rows.get(3)).containsEntry("objective", new BigDecimal("100.50"))
                 .containsEntry("gap_pct", new BigDecimal("0.500"))
                 .containsEntry("random_seed", 8L)
                 .containsEntry("stop_count", 3)
                 .containsEntry("reference_is_optimal", true);
         assertThat(rows.get(4)).containsEntry("explored", 4321L);
+        assertThat(rows.get(5)).containsEntry("explored", 24L).containsEntry("gap_pct", new BigDecimal("0.000"));
         // Plan yalnızca ölçülür: koşu yazılmaz, kargolar havuzda kalır.
         assertThat(jdbc.queryForObject("SELECT count(*) FROM optimization_runs", Integer.class)).isZero();
 
@@ -262,7 +266,8 @@ class TourComparisonFlowTest extends ApiTest {
         doAnswer(inv -> {
             TourCompareResult r = answer(inv.getArgument(0));
             return new TourCompareResult(r.repeats(), r.seeds(), r.referenceAlgorithm(), r.referenceIsOptimal(),
-                    r.exhaustiveSkipped(), r.results(), List.of(new UnassignedOut(s2, "UNREACHABLE")));
+                    r.exhaustiveSkipped(), r.results(), List.of(new UnassignedOut(s2, "UNREACHABLE")),
+                    r.heldKarpSkipped());
         }).when(optimizer).compareTour(any());
 
         compare(null).andExpect(status().isOk())

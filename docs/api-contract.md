@@ -132,7 +132,7 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | GET | `/runs/{id}` | F6 | Koşu metrikleri + rotalar |
 | POST | `/plans/{id}/dispatch` | F6 | Uygulanan koşuyu kuryelere sevk et |
 | GET | `/routes/{id}` | F7 | Rota detayı: duraklar, ETA, yük, maliyet |
-| POST | `/plans/{id}/compare/tour` | F8 | Seviye 2 — `{vehicleId?, shipmentIds?, repeats? (1–10, varsayılan 3), randomSeed?}`. Tek araç; NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE ve en fazla 10 durakta DFS_EXHAUSTIVE. Algoritma başına çözüm, süre medyanı, `gapPct` (referansa göre), ROUTEWISE için tohum ve en iyi/en kötü amaç. `referenceIsOptimal` false ise referans bulunan en iyi çözümdür. Plan değişmez; en fazla 100 kargo. Tek araca/güne sığmıyorsa 409 `NO_FEASIBLE_SOLUTION` |
+| POST | `/plans/{id}/compare/tour` | F8 | Seviye 2 — `{vehicleId?, shipmentIds?, repeats? (1–10, varsayılan 3), randomSeed?}`. Tek araç; NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE, en fazla 10 durakta DFS_EXHAUSTIVE ve en fazla 18 durakta, amaç saate bağlı değilse HELD_KARP (koşmadıysa nedeni `heldKarpSkipped`). Algoritma başına çözüm, süre medyanı, `gapPct` (referansa göre), ROUTEWISE için tohum ve en iyi/en kötü amaç. `referenceIsOptimal` false ise referans bulunan en iyi çözümdür. Plan değişmez; en fazla 100 kargo. Tek araca/güne sığmıyorsa 409 `NO_FEASIBLE_SOLUTION` |
 | POST | `/compare/path` | F8 | Seviye 1 — her uç `from: {lat, lon}` (en yakın yol düğümüne bağlanır, hizmet alanı dışıysa 422 `OUTSIDE_SERVICE_AREA`) ya da `fromNodeId`; `weight` `DISTANCE`/`DURATION`, `repeats` 1–20 (varsayılan 5). Dijkstra, A*, BFS, DFS: uzunluk, süre, kenar ve gezilen düğüm sayısı, süre medyanı, Dijkstra'dan sapma %, yol ve koordinatlar |
 | POST | `/compare/experiments` | F8 | `{scenarios? (5–100, 30), stopCount? (3–10, 10), radiusM? (500–15000, 3000), repeats? (1–5, 3), seed?, vehicleId?}` → 202. Tohumdan N sentetik senaryo (gerçek yol grafı), her birinde Seviye 2; sonunda RouteWise ile NAIVE/GREEDY_NN/SAVINGS arasında tek yönlü Wilcoxon ve eşleştirilmiş t. Arka planda; aynı anda tek deney (409 `EXPERIMENT_RUNNING`) |
 | GET | `/compare/experiments` | F8 | Son 20 deney, özetleriyle |
@@ -147,6 +147,10 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | PUT | `/depots/{id}/workload` | — | `{maxStopsPerRoute (1–299 ya da null), breakEnabled}` adil iş yükü: kurye başına durak sınırı (sert kısıt) ve İş Kanunu md. 68 molası (çalışma günü ≤ 4 sa 15 dk, ≤ 7,5 sa 30 dk, üstü 1 sa; günün ortasında). Bir sonraki optimizasyondan geçerli |
 | GET | `/analytics/export?format=&period=&from=&to=` | F9 | `format=XLSX\|PDF` → dosya (`Content-Disposition: attachment`). Excel 5 sayfa; PDF 3 sayfa (tasarruf, Seviye 1, Seviye 2 deneyi) |
 | GET | `/vehicles` | F6 | Filo (salt okunur, seed) |
+| GET | `/lab/instances` | F10 | Standart test örnekleri: CVRPLIB A (27 CVRP) ve Solomon (56 VRPTW); `bksDistance`, `bksVehicles`, `bksOptimal` |
+| GET | `/lab/results` | F10 | Hazır deney paketi (`python -m app.lab.suite`), olduğu gibi: `cvrp`/`vrptw`/`ablation` (örnek başına sonuç, yöntem özeti, eşleştirilmiş testler), `fleet`, `windows`, `robustness`, `exact`. Üretilmediyse 404 `NOT_FOUND` |
+| POST | `/lab/solve` | F10 | `{instance, method (NAIVE\|GREEDY_NN\|SAVINGS\|CLUSTER\|TABU\|ALNS\|ROUTEWISE), seed? (1), hardWindows? (true)}` → hızlı bütçeyle tek koşu: mesafe, `gapPct`, araç, süre, düzlem koordinatları ve rotalar, ALNS'de `operatorWeights`. Olurlu çözüm yoksa 200 ve `feasible: false`; bilinmeyen örnek 404 |
+| POST | `/lab/robustness` | F10 | `{instance, method?, seed?, buffer? (0–0,5), travelCv?, serviceCv?, dayCv?, samples? (50–2000, 1000)}` → Monte Carlo: `onTimePct`, `daysWithLatePct`, `meanLateS`, `overtimePct`, makespan ortalama/p95 |
 
 ### 5.2 Kurye
 
@@ -222,7 +226,7 @@ doğrulamayı ayırmak, hatalı noktanın veritabanına hiç girmemesini sağlar
 | `/auth/**` | ✓ | ✓ | ✓ |
 | `/dashboard`, `/shipments/**`, `/plans/**`, `/runs/**`, `/routes/**` | ✓ | — | — |
 | `/addresses/**` (doğrulama) | ✓ | — | — |
-| `/compare/**`, `/comparisons/**`, `/analytics/**` | ✓ | — | — |
+| `/compare/**`, `/comparisons/**`, `/analytics/**`, `/lab/**` | ✓ | — | — |
 | `/vehicles` | ✓ | — | — |
 | `/courier/**` | ✓ (okuma) | ✓ (kendi) | — |
 | `/me/**` | — | — | ✓ (kendi) |
@@ -249,6 +253,7 @@ Her ekranın ihtiyacı karşılanıyor mu, karşılıksız uç var mı?
 | F7 Rota detayı | `GET /routes/{id}` |
 | F8 Karşılaştırma | `POST /plans/{id}/compare/tour`, `POST /compare/path`, `GET /comparisons/{id}` |
 | F9 Tasarruf raporları | `GET /analytics/savings`, `GET /analytics/export` |
+| F10 Algoritma laboratuvarı | `GET /lab/instances`, `GET /lab/results`, `POST /lab/solve`, `POST /lab/robustness` |
 | K2 Bugünkü rotam | `GET /courier/route` |
 | K3 Durak detayı | `GET /courier/stops/{id}`, `POST .../deliver`, `POST .../fail` |
 | K4 Harita | `GET /courier/route` (geometri dahil) |

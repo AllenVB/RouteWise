@@ -40,8 +40,10 @@ class Stop:
     demand_kg: float
     service_time_s: float = 0.0
     priority: int = 0
-    # Esnek zaman aralığı (soft): rotanın çıkışından saniye. Dışında varmak amaç
-    # fonksiyonuna ceza yazar, rotayı olursuz yapmaz. None = sınır yok.
+    # Zaman aralığı: rotanın çıkışından saniye. Varsayılan esnektir (soft): dışında
+    # varmak amaç fonksiyonuna ceza yazar, rotayı olursuz yapmaz. Problem sert
+    # aralık isterse (`hard_windows`) erken varan bekler, geç varmak olursuzdur.
+    # None = sınır yok.
     window_start_s: float | None = None
     window_end_s: float | None = None
 
@@ -106,6 +108,10 @@ class Problem:
     # Rotanın çıkış anı, yerel gece yarısından saniye: saat 0 burada başlar, çarpanın
     # saatini bulmak için. Trafik yoksa kullanılmaz.
     day_start_s: float = 0.0
+    # Sert zaman aralığı (VRPTW): aralık başından önce varan araç bekler (bekleme
+    # süreye ve sürücü ücretine yazılır), aralık sonundan sonra varmak olursuzdur.
+    # False: esnek aralık (ceza) — günlük planlamanın davranışı.
+    hard_windows: bool = False
 
     def with_goal(self, goal: str, balance: tuple[float, float] | None = None) -> Problem:
         if goal == self.goal and balance == self.balance:
@@ -175,6 +181,11 @@ class Problem:
         """Varış saatine bağlı bir şey var mı (aralık, mola, trafik): hızlı yol kullanılamaz."""
         return self.has_windows or self.has_break or self.has_traffic
 
+    @cached_property
+    def waits(self) -> bool:
+        """Sert aralıkta erken varış beklemesi rota süresini değiştirir."""
+        return self.hard_windows and self.has_windows
+
     def factor_at(self, clock: float) -> float:
         """Çıkıştan `clock` saniye sonra başlayan bacağın trafik çarpanı; trafik yoksa 1."""
         if self.traffic is None:
@@ -225,6 +236,7 @@ class Problem:
         break_s: float = 0.0,
         traffic: Sequence[float] | None = None,
         day_start_s: float = 0.0,
+        hard_windows: bool = False,
     ) -> Problem:
         """
         Düğüm sıralı matristen problem indeksli matrise.
@@ -252,6 +264,7 @@ class Problem:
             break_s=break_s,
             traffic=None if traffic is None else tuple(float(f) for f in traffic),
             day_start_s=day_start_s,
+            hard_windows=hard_windows,
         )
 
 

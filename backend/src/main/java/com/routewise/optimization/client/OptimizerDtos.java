@@ -242,13 +242,14 @@ public final class OptimizerDtos {
      */
     public record TourCompareResult(int repeats, List<Long> seeds, String referenceAlgorithm,
                                     boolean referenceIsOptimal, String exhaustiveSkipped,
-                                    List<TourAlgorithmOut> results, List<UnassignedOut> unassigned) {}
+                                    List<TourAlgorithmOut> results, List<UnassignedOut> unassigned,
+                                    String heldKarpSkipped) {}
 
     /**
      * @param solution          null when this algorithm could not build a feasible tour ({@code error})
      * @param computationTimeMs median of the repeats
      * @param randomSeed        ROUTEWISE only: seed of the reported (median) run
-     * @param explored          DFS_EXHAUSTIVE only: search nodes opened
+     * @param explored          exact methods only: DFS_EXHAUSTIVE search nodes opened, HELD_KARP states filled
      */
     public record TourAlgorithmOut(String algorithm, boolean feasible, String error, SolutionOut solution,
                                    double computationTimeMs, Double gapPct, Long randomSeed,
