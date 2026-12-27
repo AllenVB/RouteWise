@@ -19,6 +19,9 @@ import org.springframework.stereotype.Component;
  * closed stop is the planned predecessor — otherwise the drive in between is
  * unknown — and not across the break.
  *
+ * <p>The gap itself is kept too: {@link TrafficLearner} splits it into drive and door
+ * time per hour of day.
+ *
  * <p>The next plan uses the median of the last {@value #RECENT} observations of an
  * address once there are {@value #MIN_OBSERVATIONS}, clamped to a sane range;
  * until then the shipment's own estimate stands.
@@ -57,8 +60,14 @@ public class ServiceTimeLearner {
             return;
         }
         long gap = Duration.between(prev.getActualArrival(), now).toSeconds();
+        if (gap < 0 || gap > MAX_OBSERVED_S) {
+            return;
+        }
+        // Aralığın kendisi trafik öğrenmesine gider — işareti ne olursa olsun, yoksa yalnızca
+        // yavaş bacaklar kalır ve çarpan yukarı kayar (TrafficLearner).
+        closing.observeGap((int) gap);
         long observed = gap - closing.getDurationFromPrevS();
-        if (observed >= 0 && gap <= MAX_OBSERVED_S) {
+        if (observed >= 0) {
             closing.observeService((int) observed);
         }
     }

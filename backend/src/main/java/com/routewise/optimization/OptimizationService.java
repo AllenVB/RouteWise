@@ -19,6 +19,7 @@ import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
 import com.routewise.cost.CostParameters;
 import com.routewise.cost.CostParametersRepository;
+import com.routewise.cost.EmissionProperties;
 import com.routewise.depot.Depot;
 import com.routewise.depot.DepotService;
 import com.routewise.optimization.RunDtos.BaselineSummary;
@@ -89,6 +90,8 @@ public class OptimizationService {
 
     private final GoalPolicyProperties goalPolicy;
     private final ServiceTimeLearner serviceTimes;
+    private final TrafficLearner traffic;
+    private final EmissionProperties emissions;
 
     public OptimizationService(DeliveryPlanRepository plans, DepotService depots,
                                VehicleRepository vehicles, ShipmentRepository shipments,
@@ -96,7 +99,10 @@ public class OptimizationService {
                                DistanceMatrixProvider matrices, OptimizerClient optimizer,
                                OptimizationRunRepository runs, PlannedRouteRepository routes,
                                RouteStopRepository stops, TransactionTemplate tx, Clock clock,
-                               GoalPolicyProperties goalPolicy, ServiceTimeLearner serviceTimes) {
+                               GoalPolicyProperties goalPolicy, ServiceTimeLearner serviceTimes,
+                               TrafficLearner traffic, EmissionProperties emissions) {
+        this.traffic = traffic;
+        this.emissions = emissions;
         this.goalPolicy = goalPolicy;
         this.serviceTimes = serviceTimes;
         this.plans = plans;
@@ -203,7 +209,9 @@ public class OptimizationService {
                 goal.name(),
                 StopTiming.maxStops(depot),
                 depot.breakAtS(),
-                StopTiming.breakDurationS(depot));
+                StopTiming.breakDurationS(depot))
+                // Öğrenilmiş trafik: saat 0, deponun açılışından sayılır (çıkış anı).
+                .withTraffic(traffic.factors(), depot.getOpeningTime().toSecondOfDay());
     }
 
     private Map<Long, Integer> learned(Candidates c) {
@@ -378,7 +386,7 @@ public class OptimizationService {
         return new OptimizeResponse(
                 applied.getId(), applied.getAlgorithm(), applied.isApplied(),
                 applied.getTotalDistanceM(), applied.getTotalDurationS(),
-                applied.getTotalFuelL(), applied.getTotalCostTry(),
+                applied.getTotalFuelL(), emissions.co2Kg(applied.getTotalFuelL()), applied.getTotalCostTry(),
                 applied.getVehicleCount(), applied.getComputationTimeMs(), applied.getRandomSeed(),
                 money(r.result().priorityPenalty()),
                 baseline == null ? null : new BaselineSummary(baseline.getId(), baseline.getAlgorithm(),
@@ -425,6 +433,7 @@ public class OptimizationService {
                         meters(so.distanceFromPrevM()), (int) Math.round(so.durationFromPrevS()),
                         departure.plusSeconds(Math.round(so.arrivalS())));
                 row.planService(plannedService.get(so.stopId()));
+                row.recordFreeFlow(so.freeFlowSeconds());
                 rows.add(row);
             }
             stops.saveAll(rows);

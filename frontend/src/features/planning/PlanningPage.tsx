@@ -5,6 +5,7 @@ import {
   algorithmLabel,
   excludedReasonLabel,
   formatClock,
+  formatKg,
   formatDuration,
   formatKm,
   formatNumber,
@@ -184,6 +185,7 @@ function ResultSummary({ r }: { r: OptimizeResponse }) {
       <p className="muted">
         Mesafe tasarrufu %{r.distanceSavingsPct === null ? '—' : formatNumber(r.distanceSavingsPct)}
         {r.totalFuelL !== null && <> · {formatNumber(r.totalFuelL)} L yakıt</>}
+        {r.totalCo2Kg != null && <> · {formatKg(r.totalCo2Kg)} CO₂</>}
         {r.randomSeed !== null && <> · tohum {r.randomSeed}</>}
       </p>
       {r.excluded.length > 0 && (

@@ -8,9 +8,9 @@ import { Badge } from '../../components/ui/Badge';
 import { ApiError } from '../../lib/apiClient';
 import type { Shipment } from '../../types/api';
 import { formatDate, formatNumber, shipmentLabel, todayInDepot } from '../../lib/format';
-import { presetOf, WINDOW_PRESETS, windowLabel, windowOfPreset, type PresetId } from '../../lib/timeWindow';
+import { fullPresets, presetOf, WINDOW_PRESETS, windowLabel, windowOfPreset, type PresetId } from '../../lib/timeWindow';
 import { depotOf, useDepots } from '../depots/api';
-import { useDeleteShipment, useSetTimeWindow } from '../shipments/api';
+import { useDeleteShipment, useSetTimeWindow, useTimeWindowAvailability } from '../shipments/api';
 import { useValidatePoint } from '../verification/api';
 import { useCreateOrder, useDayOrders } from './api';
 
@@ -200,8 +200,15 @@ function WindowCell({ shipment: s, pending, onChange }: {
   shipment: Shipment; pending: boolean; onChange: (start: string | null, end: string | null) => void;
 }) {
   const label = windowLabel(s.timeWindowStart, s.timeWindowEnd);
-  if (s.status !== 'BEKLEMEDE' && s.status !== 'ERTELENDI') return <>{label ?? '—'}</>;
+  const editable = s.status === 'BEKLEMEDE' || s.status === 'ERTELENDI';
+  // Ertelenen kargo yeni gününden itibaren planlanabilir: o gün geçtiyse bugün dağıtılır.
+  const today = todayInDepot();
+  const day = s.status === 'ERTELENDI' && s.postponedTo ? (s.postponedTo < today ? today : s.postponedTo) : s.deliveryDate;
+  const availability = useTimeWindowAvailability(s.depotId, editable ? day : null);
+  if (!editable) return <>{label ?? '—'}</>;
   const current = presetOf(s.timeWindowStart, s.timeWindowEnd);
+  // Firma dolu aralığı yine de atayabilir; yalnızca işaretlenir.
+  const full = fullPresets(availability.data?.slots);
   return (
     <select aria-label={`${s.orderNumber} teslimat saati`} value={current ?? 'CUSTOM'} disabled={pending}
       onChange={(e) => {
@@ -209,7 +216,7 @@ function WindowCell({ shipment: s, pending, onChange }: {
         onChange(w?.start ?? null, w?.end ?? null);
       }}>
       {current === null && <option value="CUSTOM">{label}</option>}
-      {WINDOW_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+      {WINDOW_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}{full.has(p.id) ? ' (dolu)' : ''}</option>)}
     </select>
   );
 }

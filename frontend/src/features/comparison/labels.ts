@@ -13,4 +13,5 @@ export const tourLabel: Record<TourAlgorithm, string> = {
   SAVINGS: 'Clarke-Wright',
   ROUTEWISE: 'RouteWise',
   DFS_EXHAUSTIVE: 'Kesin arama (DFS)',
+  HELD_KARP: 'Held-Karp (DP)',
 };

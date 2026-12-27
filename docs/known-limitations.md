@@ -8,10 +8,15 @@ olduğunu ve nasıl giderileceğini söyler. Tez raporunun "Sınırlılıklar ve
 
 | Sınır | Neden | Gelecek çalışma |
 |---|---|---|
-| "RouteWise kanıtlı optimumda" iddiası yalnızca **tek araç ve ≤ 10 durak** için geçerli | Kesin arama (DFS dal-sınır) 10! = 3,6 milyon sırada saniyeler sürer; çok araçta atama × sıra on milyonlarca daldır | Büyük örneklerde alt sınır: tam sayılı programlama (OR-Tools / CBC) ya da Held-Karp ile 15–20 durağa çıkmak |
+| "RouteWise kanıtlı optimumda" iddiası yalnızca **tek araç ve ≤ 18 durak** için geçerli (DFS ≤ 10, Held-Karp ≤ 18; Held-Karp saat aralığı, mola ve trafikte koşmaz) | Held-Karp 2ⁿ·n² durumla 18 durakta yarım saniye, her ek durakta iki kattan fazla büyür; amaç saate bağlıysa alt küme değeri sıradan bağımsız değildir | Çok araçlı küçük örneklerde tam sayılı programlama (OR-Tools / CBC); büyüklerde standart test setlerindeki en iyi bilinen çözüme göre sapma (laboratuvar) |
 | Deney senaryoları **sentetik** (gerçek yol grafı, rastgele nokta) | Yerel veritabanında yeterli gerçek teslimat geçmişi yok | Gerçek sevk geçmişinden örnekleme; mevsim / gün içi trafik farkı |
-| Süreler **serbest akış** hızıyla (yol sınıfı hız tablosu) | Trafik verisi yok | Saat dilimine göre hız katsayısı; geçmiş teslimat sürelerinden öğrenme |
-| Zaman pencereleri yalnızca **esnek** (ceza); sert pencere ve erken varışta bekleme yok | Sert pencere problem sınıfını (VRPTW) değiştirir, rota kurulamayabilir | Sert pencere seçeneği; erken varışta bekleme modeli |
+| Trafik **saat başına tek çarpan**: gün, mevsim, bölge ve yol sınıfı ayrımı yok; çarpan bacağın başladığı saatten alınır (saat sınırında FIFO garantisi yok) | Ölçüm yalnızca kapanış aralığı; veri azken daha ince ayrım gürültü öğrenir | Hafta içi/sonu ayrımı; bölge/yol sınıfı çarpanı; sürekli (parçalı doğrusal) hız profili |
+| Trafik çarpanı **planlanan sırayla kapanan ardışık duraklardan** öğrenilir; kurye aradaki duraklarda mola verdiyse ya da bekledi ise aralık şişer | Canlı GPS yok; tek ölçüm dokunuş | En küçük kareler kesişimi kapıdaki süreyi ayırır; uç değerler için medyan tabanlı (Theil–Sen) eğim |
+| Günlük planlamada zaman pencereleri yalnızca **esnek** (ceza); sert pencere ve erken varışta bekleme yalnızca optimizer'da ve laboratuvar deneylerinde (Solomon) | Sert pencerede gün kurulamayabilir; firmanın "geç kalsa da teslim et" tercihi bozulur | Planlama ekranında kargo başına sert/esnek seçimi |
+| Laboratuvarda **genetik algoritma yok**; popülasyon tabanlı rakip yerine tabu arama ve ALNS seçildi | ALNS VRPTW literatüründe en güçlü tek-çözüm yöntemlerinden; GA'nın çaprazlama operatörü (OX/EAX) ayrı bir çalışma | Hibrit genetik arama (HGS, Vidal 2012) ile kıyas |
+| RouteWise **büyük boş filoda** zayıflar (sınırsız filo deneyi); rastgele hamleler boş araçlara dağılır | Taşıma hedefi rastgele araç; boş araç sayısı arttıkça işe yarar hamle oranı düşer | Taşıma hedefini kullanılan araçlar + tek boş araçla sınırlamak; ALNS'nin yık-onar adımını RouteWise'a almak |
+| Laboratuvarın **canlı koşusu hızlı bütçeyle** (tam deneyin ~dörtte biri) | Backend'in optimizer okuma zaman aşımı 60 sn; Solomon'da tam bütçeli ALNS 20–50 sn | Canlı koşuyu deney gibi arka plan işine almak |
+| Monte Carlo gürültüsü **bağımsız log-normal** (bacak, teslim, gün); trafik sıkışmasının bacaklar arası korelasyonu yok | Gerçek sevk geçmişi yetersiz | Öğrenilen saatlik trafikten ve ölçülen teslim sürelerinden örnekleme |
 | Teslim süresi kurye dokunuşlarından **ölçülür**, yalnızca planlanan sırayla kapatılan ardışık duraklarda | Canlı GPS yok; sıra dışı kapanışta aradaki yol süresi bilinmez | Kurye uygulamasından varış anı (geofence) ile ölçüm |
 | Mola, çalışma gününün ortasından sonraki **ilk teslimin ardından** verilir; yeri kurye seçemez | Kanunun "ortalama bir zamanda" kuralı; amaç fonksiyonu basit kalsın | Molayı yerel aramada taşınabilir bir durak gibi modellemek |
 | Depo seçimi **sipariş anında**, sipariş başına (fiyat/performans); her depo kendi gününü ayrı planlar | Sipariş girerken anlık karar; depolar arası birlikte optimizasyon (MDVRP) ağır | Gün kapanışında MDVRP: depo ataması ile rotalar tek problemde |
@@ -27,10 +32,10 @@ olduğunu ve nasıl giderileceğini söyler. Tez raporunun "Sınırlılıklar ve
 | Kuryenin konumu = **son kapattığı durak** (canlı GPS yok) | Mimari kararı (§4): kurye uygulamasında sürekli konum izni ve pil yükü | İsteğe bağlı konum bildirimi; yoksa bugünkü davranış |
 | Bekleyen (debounce'lu) yeniden rotalamalar **bellekte** | Tek backend örneği; basitlik | Değişiklik zaten kalıcı (durak/kargo satırı); kuyruk Redis/RabbitMQ'ya taşınabilir. Sunucu yeniden başlarsa yalnızca sıra yeniden hesaplanmaz |
 | Günlük limit dolunca (rota başına 10) kalan sıra korunur, **ETA'lar güncellenmez** | Kuryenin sırası sabit kalsın diye bilinçli | ETA'ları sıra değiştirmeden yeniden hesaplamak (yalnızca süre toplamı) |
-| Yeniden rotalama sonrası `routes` satırındaki toplam mesafe/maliyet **güncellenmez** | Rota satırı planın ölçümüdür; değişiklik `reroute_events`'te | Rapora "sürülen" maliyeti eklemek için olay zincirinden toplam üretmek |
+| Yeniden rotalama sonrası `routes` satırındaki toplam mesafe/maliyet **güncellenmez** | Rota satırı planın ölçümüdür; sürülen taraf ayrı raporda (`/analytics/driven-cost`) kapanış sırasından türetilir | — |
 | Kurye ekranı değişiklikleri **sorgulayarak** öğrenir (30 sn, hesaplama sürerken 2 sn) | Push altyapısı yok | Server-Sent Events / WebSocket |
 | Firmanın bildirim kutusu yok; erteleme önerileri F5'te 10 sn'de bir sorulur | Bildirimler alıcı ve kurye için tasarlandı | Firma bildirim kutusu ya da e-posta |
-| "Kurye yaklaşıyor" saati **son kapanıştaki gecikmeyi** sıradaki duraklara aynen taşır; kurye yoldayken güncellenmez | Canlı konum yok; tek ölçüm son dokunuş | Saate göre öğrenilmiş trafik çarpanı; isteğe bağlı canlı konum |
+| "Kurye yaklaşıyor" saati **son kapanıştaki gecikmeyi** sıradaki duraklara aynen taşır; kurye yoldayken güncellenmez | Canlı konum yok; tek ölçüm son dokunuş | Plan zaten öğrenilmiş trafikle yapılıyor; gecikmeyi kalan bacaklara saat çarpanıyla dağıtmak; isteğe bağlı canlı konum |
 | Kapanış konumu **tarayıcının bildirdiğidir**; sahte konum uygulaması ya da kapalı konum izni engellenemez | Web uygulaması; cihaz doğrulaması yok | Konum yoksa ya da uzaktaysa fotoğraf/imza kanıtı istemek |
 | Adrese uzaklık **kuş uçuşu** (haversine); yol ağı değil | Kanıt için yeterli, ucuz | Bina girişine göre ölçüm (giriş noktası kaydı) |
 
@@ -38,7 +43,11 @@ olduğunu ve nasıl giderileceğini söyler. Tez raporunun "Sınırlılıklar ve
 
 | Sınır | Neden | Gelecek çalışma |
 |---|---|---|
-| Tasarruf **plan anındaki** maliyetle ölçülür; yolda yeniden rotalama rapora girmez | Plan ile sürülen rota ayrı kavramlar; olay verisi tutuluyor | `reroute_events`'ten sürülen maliyeti türetip "planlanan / sürülen" iki sütun |
+| Tasarruf **plan anındaki** maliyetle ölçülür; sürülen maliyet ayrı rapordadır | Plan ile sürülen rota ayrı kavramlar | Tasarruf raporuna "sürülen" sütunu |
+| Sürülen yol **kapanış sırasından** yeniden kurulur (kendi yol grafımız, GPS izi değil); depodan ilk durağa ve son duraktan dönüş **serbest akış** sayılır; ulaşılamayan durak da gidilmiş sayılır | Canlı GPS yok; depodan çıkış ve dönüş dokunulmaz | Depodan çıkış/dönüş dokunuşu; isteğe bağlı konum izi |
+| CO₂ **yakıttan tahmindir**: yakıt = km × aracın L/100 km'si, tek katsayı (varsayılan dizel 2,615 kg/L); rölanti, yük, eğim ve sürüş biçimi girmez | Araç telemetrisi yok | Araç tipine göre katsayı (benzin, elektrik); yük ve hızla değişen tüketim modeli |
+| Saat aralığı kapasitesi **yaklaşık**: araç × aralık süresi × kullanım ÷ durak başı süre; aralıksız kargolar ve depo uzaklığı ayrı hesaplanmaz. İki alıcı son yeri aynı anda alırsa ikisi de kabul edilebilir (kilit yok); firma dolu aralığı bilerek atayabilir | Esnek aralık zaten söz değil; kapasite fazla sözü önler, katı rezervasyon değildir | Gün planından (öngörülen rotalar) aralık başına gerçek doluluk; satır kilidiyle rezervasyon |
+| Teslim günü olmayan kargo saat aralığı **kapasitesine sayılmaz** ve kendisi sınırlanmaz | Hangi güne düşeceği plana kadar belli değil | Plan oluşunca ilgili günün kapasitesini yeniden denetlemek |
 | Deneyler arka planda, **bellek içi** tek iş parçacığında; sunucu yeniden başlarsa deney FAILED olur | Deney nadir ve tohumla yeniden üretilebilir | Kalıcı iş kuyruğu; yarıda kalan deneyi kaldığı senaryodan sürdürmek |
 | Ters geocoding **sokak düzeyinde** (en yakın isimli yol), bina numarası yok | Harici servis kullanılmıyor (mimari karar) | Self-hosted Nominatim |
 

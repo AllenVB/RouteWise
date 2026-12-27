@@ -23,7 +23,7 @@ from collections.abc import Sequence
 
 from ..localsearch.state import RouteSet
 from ..model import DEPOT, Problem
-from ..objective import route_duration
+from ..objective import route_duration, walk
 from .insertion import insert_cheapest
 
 
@@ -57,6 +57,8 @@ def savings(problem: Problem, stops: Sequence[int]) -> list[list[int]]:
             continue
         if limit is not None and route_duration(problem, routes[ri] + routes[rj]) > limit + 1e-6:
             continue
+        if problem.hard_windows and not math.isfinite(walk(problem, routes[ri] + routes[rj]).distance_m):
+            continue      # sert aralıkta birleşen rota bir durağa geç kalıyor
         routes[ri].extend(routes[rj])
         load[ri] += load[rj]
         for x in routes[rj]:

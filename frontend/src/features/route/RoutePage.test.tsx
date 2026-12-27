@@ -37,6 +37,7 @@ const RESULTS: Record<string, ReturnType<typeof result>> = {
 const summary = (r: ReturnType<typeof result>, isApplied: boolean) => ({
   runId: r.runId, algorithm: r.algorithm, isApplied, isBaseline: false, totalDistanceM: r.totalDistanceM,
   totalDurationS: r.totalDurationS, totalCostTry: r.totalCostTry, vehicleCount: r.vehicleCount,
+  totalCo2Kg: r.totalFuelL * 2.615,
 });
 const detail = (runId: number, order: number[]) => ({
   run: { runId, planId: 3, algorithm: runId === 40 ? 'NAIVE' : 'ROUTEWISE', isApplied: true, isBaseline: false, totalDistanceM: 1, totalDurationS: 1,
@@ -44,7 +45,7 @@ const detail = (runId: number, order: number[]) => ({
   depot: { name: 'Bandırma Şube', lat: 40.3521, lon: 27.9767 },
   routes: [{
     id: runId, vehicleId: 2, plate: '10 ABC 002', totalDistanceM: 14000, totalDurationS: 2400, totalLoadKg: 6,
-    totalFuelL: 1.6, totalCostTry: 420.5,
+    totalFuelL: 1.6, totalCostTry: 420.5, co2Kg: 4.18,
     stops: order.map((n, i) => ({ id: n, sequenceNo: i + 1, shipmentId: n, orderNumber: `BND-2026-0000${n}`,
       addressText: `Adres ${n}`, lat: 40.35 + n / 100, lon: 27.97, distanceFromPrevM: 900, durationFromPrevS: 90, eta: null,
       status: 'BEKLEMEDE', recipientName: null, recipientPhone: null, actualArrival: null, failureReason: null })),
@@ -232,6 +233,18 @@ describe('RoutePage', () => {
     expect(await screen.findByRole('table', { name: 'Maliyet tablosu' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2. Optimize et' })).toBeEnabled();
     expect(asked).toEqual([]);
+  });
+
+  it('should show the estimated CO₂ of each method, the shown run and each route', async () => {
+    opened = true;
+    saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => summary(RESULTS[a]!, i === 0));
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    const table = await screen.findByRole('table', { name: 'Maliyet tablosu' });
+    expect(within(table).getByRole('columnheader', { name: 'CO₂' })).toBeInTheDocument();
+    expect(within(table).getByText('RouteWise').closest('tr')).toHaveTextContent('5,2 kg');
+    expect(within(screen.getByLabelText('Sonuç')).getByText('tahmini CO₂')).toBeInTheDocument();
+    expect(await screen.findByText(/4,2 kg CO₂/)).toBeInTheDocument();
   });
 
   it('should not claim the lowest cost when another method is cheaper', async () => {

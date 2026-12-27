@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { formatNumber } from '../../lib/format';
-import { useEtaAccuracy, type Deviation } from './api';
+import { formatDuration, formatKg, formatNumber, formatTry } from '../../lib/format';
+import { useDrivenCost, useEtaAccuracy, useTrafficProfile, type Deviation, type DrivenTotals } from './api';
 
 const pct = (v: number | null) => (v === null ? '—' : `%${formatNumber(v)}`);
 const min = (v: number | null) => (v === null ? '—' : `${formatNumber(v)} dk`);
@@ -116,7 +116,113 @@ export function EtaAccuracyPage() {
           )}
         </div>
       )}
+
+      <DrivenCostSection from={from} to={to} />
+      <TrafficSection />
     </>
+  );
+}
+
+const km = (v: number) => `${formatNumber(v)} km`;
+const money = (v: number | null) => (v === null ? '—' : formatTry(v));
+/** Sürülen − planlanan, işaretli; artı = plandan pahalı/uzun. */
+const diffPct = (v: number | null) => (v === null ? '—' : v === 0 ? '%0' : `${v > 0 ? '+' : '−'}%${formatNumber(Math.abs(v))}`);
+
+/**
+ * Planlanan ve sürülen: plan rotayı yaparken ne dedi, kurye gerçekte ne sürdü. Sürülen yol
+ * kuryenin kapanış sırasından yeniden kurulur (depo → kapanan duraklar → depo); para planla
+ * aynı modelle (yakıt + sürücü + aracın günü) hesaplanır.
+ */
+function DrivenCostSection({ from, to }: { from: string; to: string }) {
+  const q = useDrivenCost(from, to);
+  const d = q.data;
+  return (
+    <section className="card stack" aria-label="Planlanan ve sürülen" style={{ marginTop: 16 }}>
+      <h2 style={{ margin: 0 }}>Planlanan ve sürülen maliyet</h2>
+      {q.isPending && <div className="empty">Yükleniyor…</div>}
+      {q.error && <div role="alert" className="alert danger">{q.error.message}</div>}
+      {d && (d.planned === null || d.driven === null ? (
+        <div className="empty">Bu aralıkta tamamlanmış rota yok.</div>
+      ) : (
+        <>
+          <div className="stats" aria-label="Sürülen özet">
+            <div className="stat"><b>{money(d.planned.costTry)} → {money(d.driven.costTry)}</b><span>maliyet ({diffPct(d.costDiffPct)})</span></div>
+            <div className="stat"><b>{km(d.planned.distanceKm)} → {km(d.driven.distanceKm)}</b><span>yol ({diffPct(d.distanceDiffPct)})</span></div>
+            <div className="stat"><b>{formatKg(d.planned.co2Kg)} → {formatKg(d.driven.co2Kg)}</b><span>tahmini CO₂</span></div>
+          </div>
+          <div className="table-wrap">
+            <table aria-label="Rota bazında sürülen">
+              <thead>
+                <tr><th>Gün</th><th>Araç</th><th>Durak</th><th>Yeniden rota</th><th>Yol (plan → sürülen)</th><th>Süre (plan → sürülen)</th><th>Maliyet (plan → sürülen)</th></tr>
+              </thead>
+              <tbody>
+                {d.routes.map((r) => (
+                  <tr key={r.routeId}>
+                    <td className="nowrap">{shortDate(r.planDate)}</td>
+                    <td>{r.plate ?? '—'}</td>
+                    <td>{r.visitedStops}/{r.plannedStops}{r.postponedStops > 0 ? ` · ${r.postponedStops} ertelendi` : ''}</td>
+                    <td>{r.reroutes}</td>
+                    <td className="nowrap">{pair(r.planned, r.driven, (t) => km(t.distanceKm))}</td>
+                    <td className="nowrap">{pair(r.planned, r.driven, (t) => formatDuration(t.durationS))}</td>
+                    <td className="nowrap">{pair(r.planned, r.driven, (t) => money(t.costTry))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {d.unmeasured > 0 && (
+            <span className="muted">{d.unmeasured} tamamlanmış rota ölçülemedi (kapanış yok ya da yol ağında kopuk bacak).</span>
+          )}
+          <span className="muted">
+            Sürülen yol kuryenin kapatma sırasıdır: depo → kapanan duraklar → depo, kendi yol ağımızdan. Süre ilk ve son kapanış
+            arası ölçülür; depodan ilk durağa ve son duraktan depoya dönüş serbest akış sayılır. CO₂ yakıttan tahmindir.
+          </span>
+        </>
+      ))}
+    </section>
+  );
+}
+
+/** Trafik çarpanı: 1,38 ile 1,4 arasındaki fark bir saatlik rotada dakikalar eder. */
+const factor = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+const pair = (a: DrivenTotals, b: DrivenTotals, f: (t: DrivenTotals) => string) => `${f(a)} → ${f(b)}`;
+
+/** Saate göre trafik: kurye kapanışlarından öğrenilen "serbest akışın kaç katı"; planlar bununla yapılır. */
+function TrafficSection() {
+  const q = useTrafficProfile();
+  const p = q.data;
+  const learned = p?.hours.filter((h) => h.learned) ?? [];
+  return (
+    <section className="card stack" aria-label="Saate göre trafik" style={{ marginTop: 16 }}>
+      <h2 style={{ margin: 0 }}>Saate göre trafik</h2>
+      {q.isPending && <div className="empty">Yükleniyor…</div>}
+      {q.error && <div role="alert" className="alert danger">{q.error.message}</div>}
+      {p && !p.enabled && <div className="empty">Trafik öğrenmesi kapalı: planlar serbest akış süresiyle yapılıyor.</div>}
+      {p && p.enabled && learned.length === 0 && (
+        <div className="empty">Henüz yeterli ölçüm yok: planlar serbest akış süresiyle yapılıyor.</div>
+      )}
+      {p && p.enabled && learned.length > 0 && (
+        <table aria-label="Trafik çarpanları">
+          <thead><tr><th>Saat</th><th>Ölçüm</th><th>Çarpan</th><th>Kapıda</th></tr></thead>
+          <tbody>
+            {learned.map((h) => (
+              <tr key={h.hour}>
+                <td>{String(h.hour).padStart(2, '0')}:00</td>
+                <td>{h.observations}</td>
+                <td>×{factor.format(h.factor)}</td>
+                <td>{h.doorTimeS === null ? '—' : formatDuration(Math.max(0, h.doorTimeS))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {p && (
+        <span className="muted">
+          Son {p.lookbackDays} günün ardışık kapanışlarından: aralık = kapıda geçen süre + çarpan × serbest akış yol süresi.
+          Az ölçümlü saatler serbest akış (×1) sayılır; çarpan az veride 1'e doğru çekilir. Listelenmeyen saatlerde çarpan 1.
+        </span>
+      )}
+    </section>
   );
 }
 

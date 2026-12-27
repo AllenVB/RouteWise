@@ -14,6 +14,9 @@ import java.util.List;
 
 import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
+import com.routewise.lab.LabDtos.LabMethod;
+import com.routewise.lab.LabDtos.LabRobustnessRequest;
+import com.routewise.lab.LabDtos.LabSolveRequest;
 import com.routewise.optimization.client.OptimizerDtos.CostParamsIn;
 import com.routewise.optimization.client.OptimizerDtos.MatrixIn;
 import com.routewise.optimization.client.OptimizerDtos.OptimizeRequest;
@@ -138,5 +141,69 @@ class OptimizerClientTest {
         var g = client.routeGeometry(List.of(10L, 11L));
 
         assertThat(g.legs().get(0).coordinates().get(1)).containsExactly(27.98, 40.36);
+    }
+
+    @Test
+    @DisplayName("lab çözüm isteği Python alan adlarını taşır, yanıttaki koordinatlar okunur")
+    void labSolveUsesPythonFieldNames() {
+        server.expect(requestTo("http://optimizer/internal/lab/solve"))
+                .andExpect(jsonPath("$.instance").value("c101"))
+                .andExpect(jsonPath("$.method").value("TABU"))
+                .andExpect(jsonPath("$.hardWindows").value(false))
+                .andExpect(jsonPath("$.seed").value(5))
+                .andRespond(withSuccess("""
+                        {"instance": "c101", "family": "VRPTW", "method": "TABU", "seed": 5, "budget": "quick",
+                         "feasible": true, "distance": 900.5, "gapPct": 8.6, "vehicles": 11, "objective": 11900.5,
+                         "computationTimeMs": 900.0, "lateStops": 3, "bksDistance": 828.94, "bksVehicles": 10,
+                         "bksOptimal": false, "coords": [[40.0, 50.0], [45.0, 68.0]], "routes": [[1]],
+                         "operatorWeights": null}
+                        """, MediaType.APPLICATION_JSON));
+
+        var r = client.labSolve(new LabSolveRequest("c101", LabMethod.TABU, 5L, false));
+
+        assertThat(r.lateStops()).isEqualTo(3);
+        assertThat(r.coords().get(1)).containsExactly(45.0, 68.0);
+        assertThat(r.operatorWeights()).isNull();
+    }
+
+    @Test
+    @DisplayName("lab uçlarında 404 kullanıcının 404'üdür, sistem hatası değil")
+    void labNotFoundStaysNotFound() {
+        server.expect(requestTo("http://optimizer/internal/lab/solve"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo("http://optimizer/internal/lab/robustness"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo("http://optimizer/internal/lab/results"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> client.labSolve(new LabSolveRequest("zzz", LabMethod.ALNS, 1L, true)))
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.NOT_FOUND);
+        assertThatThrownBy(() -> client.labRobustness(
+                new LabRobustnessRequest("zzz", null, null, null, null, null, null, null)))
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.NOT_FOUND);
+        assertThatThrownBy(client::labResults)
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("lab kataloğu ve hazır sonuçlar okunur; başka bir 4xx yine sistem hatasıdır")
+    void labReads() {
+        server.expect(requestTo("http://optimizer/internal/lab/instances"))
+                .andRespond(withSuccess("""
+                        [{"name": "A-n32-k5", "family": "CVRP", "group": "A", "customers": 31, "capacity": 100.0,
+                          "bksDistance": 784.0, "bksVehicles": 5, "bksOptimal": true}]
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://optimizer/internal/lab/results"))
+                .andRespond(withSuccess("{\"budget\": \"full\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://optimizer/internal/lab/solve"))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY));
+
+        assertThat(client.labInstances()).singleElement().satisfies(i -> {
+            assertThat(i.bksVehicles()).isEqualTo(5);
+            assertThat(i.bksOptimal()).isTrue();
+        });
+        assertThat(client.labResults().path("budget").asText()).isEqualTo("full");
+        assertThatThrownBy(() -> client.labSolve(new LabSolveRequest("c101", LabMethod.ALNS, 1L, true)))
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.INTERNAL_ERROR);
     }
 }

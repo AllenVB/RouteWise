@@ -88,7 +88,7 @@ public class AnalyticsRepository {
                 SELECT r.algorithm, r.gap_pct
                 FROM tour_comparison_runs r JOIN comparisons c ON c.id = r.comparison_id
                 WHERE c.experiment_id = :id AND r.reference_is_optimal AND r.feasible AND r.gap_pct IS NOT NULL
-                ORDER BY array_position(ARRAY['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE']::varchar[],
+                ORDER BY array_position(ARRAY['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE', 'HELD_KARP']::varchar[],
                                         r.algorithm), c.scenario_seed
                 """)
                 .setParameter("id", experimentId)
@@ -134,6 +134,42 @@ public class AnalyticsRepository {
         return rows.stream().map(r -> new ClosedStop(toInstant(r[0]), toInstant(r[1]), toInt(r[2]),
                 ((Number) r[3]).intValue(), toInt(r[4]), r[5] == null ? null : ((Number) r[5]).longValue(),
                 (String) r[6], toTime(r[7]), toTime(r[8]))).toList();
+    }
+
+    /**
+     * A completed route of a dispatched plan, as planned.
+     *
+     * @param breakDurationS the planned statutory break, 0 without one
+     * @param reroutes       how many times the route was re-sequenced on the road
+     */
+    public record CompletedRoute(Long routeId, LocalDate planDate, long depotNode, Long vehicleId, String plate,
+                                 double distanceM, int durationS, double fuelL, Double costTry, int breakDurationS,
+                                 int reroutes) {}
+
+    /** Completed routes of dispatched plans with {@code plan_date} in {@code [from, to]}, by date. */
+    @SuppressWarnings("unchecked")
+    public List<CompletedRoute> completedRoutes(LocalDate from, LocalDate to) {
+        List<Object[]> rows = em.createNativeQuery("""
+                SELECT r.id, p.plan_date, d.snapped_node_id, r.vehicle_id, v.plate,
+                       r.total_distance_m, r.total_duration_s, r.total_fuel_l, r.total_cost_try,
+                       CASE WHEN r.break_after_seq IS NULL THEN 0 ELSE COALESCE(r.break_duration_s, 0) END,
+                       (SELECT count(*) FROM reroute_events e WHERE e.route_id = r.id)
+                FROM routes r
+                JOIN optimization_runs o ON o.id = r.run_id AND o.is_applied
+                JOIN delivery_plans p ON p.id = o.plan_id AND p.status IN ('SEVK_EDILDI', 'TAMAMLANDI')
+                JOIN depots d ON d.id = p.depot_id
+                LEFT JOIN vehicles v ON v.id = r.vehicle_id
+                WHERE r.status = 'TAMAMLANDI'
+                  AND p.plan_date BETWEEN :from AND :to
+                ORDER BY p.plan_date, r.id
+                """)
+                .setParameter("from", from)
+                .setParameter("to", to)
+                .getResultList();
+        return rows.stream().map(r -> new CompletedRoute(((Number) r[0]).longValue(), toDate(r[1]),
+                ((Number) r[2]).longValue(), r[3] == null ? null : ((Number) r[3]).longValue(), (String) r[4],
+                num(r[5]), toInt(r[6]) == null ? 0 : toInt(r[6]), num(r[7]), r[8] == null ? null : num(r[8]),
+                ((Number) r[9]).intValue(), ((Number) r[10]).intValue())).toList();
     }
 
     private static Integer toInt(Object o) {

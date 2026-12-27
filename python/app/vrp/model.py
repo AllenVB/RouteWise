@@ -40,8 +40,10 @@ class Stop:
     demand_kg: float
     service_time_s: float = 0.0
     priority: int = 0
-    # Esnek zaman aralığı (soft): rotanın çıkışından saniye. Dışında varmak amaç
-    # fonksiyonuna ceza yazar, rotayı olursuz yapmaz. None = sınır yok.
+    # Zaman aralığı: rotanın çıkışından saniye. Varsayılan esnektir (soft): dışında
+    # varmak amaç fonksiyonuna ceza yazar, rotayı olursuz yapmaz. Problem sert
+    # aralık isterse (`hard_windows`) erken varan bekler, geç varmak olursuzdur.
+    # None = sınır yok.
     window_start_s: float | None = None
     window_end_s: float | None = None
 
@@ -99,6 +101,17 @@ class Problem:
     # (ara dinlenme çalışma süresinden sayılmaz). None/0: mola yok.
     break_at_s: float | None = None
     break_s: float = 0.0
+    # Saate göre trafik (geçmiş teslimatlardan öğrenilmiş): günün her saati (0-23) için
+    # serbest akış süresinin çarpanı. Bir bacak, başladığı saatin çarpanıyla uzar.
+    # None: serbest akış — bugünkü davranış, hızlı yollar aynen kalır.
+    traffic: tuple[float, ...] | None = None
+    # Rotanın çıkış anı, yerel gece yarısından saniye: saat 0 burada başlar, çarpanın
+    # saatini bulmak için. Trafik yoksa kullanılmaz.
+    day_start_s: float = 0.0
+    # Sert zaman aralığı (VRPTW): aralık başından önce varan araç bekler (bekleme
+    # süreye ve sürücü ücretine yazılır), aralık sonundan sonra varmak olursuzdur.
+    # False: esnek aralık (ceza) — günlük planlamanın davranışı.
+    hard_windows: bool = False
 
     def with_goal(self, goal: str, balance: tuple[float, float] | None = None) -> Problem:
         if goal == self.goal and balance == self.balance:
@@ -159,10 +172,32 @@ class Problem:
     def has_break(self) -> bool:
         return self.break_at_s is not None and self.break_s > 0
 
+    @property
+    def has_traffic(self) -> bool:
+        return self.traffic is not None
+
     @cached_property
     def timed(self) -> bool:
-        """Varış saatine bağlı bir şey var mı (aralık ya da mola): hızlı yol kullanılamaz."""
-        return self.has_windows or self.has_break
+        """Varış saatine bağlı bir şey var mı (aralık, mola, trafik): hızlı yol kullanılamaz."""
+        return self.has_windows or self.has_break or self.has_traffic
+
+    @cached_property
+    def waits(self) -> bool:
+        """Sert aralıkta erken varış beklemesi rota süresini değiştirir."""
+        return self.hard_windows and self.has_windows
+
+    def factor_at(self, clock: float) -> float:
+        """Çıkıştan `clock` saniye sonra başlayan bacağın trafik çarpanı; trafik yoksa 1."""
+        if self.traffic is None:
+            return 1.0
+        return self.traffic[int((self.day_start_s + clock) // 3600) % 24]
+
+    def travel_s(self, a: int, b: int, clock: float) -> float:
+        """a'dan b'ye, çıkıştan `clock` saniye sonra yola çıkınca yol süresi."""
+        t = self.dur_rows[a][b]
+        if self.traffic is None:
+            return t
+        return t * self.traffic[int((self.day_start_s + clock) // 3600) % 24]
 
     # Granüler komşuluk: yerel arama bir durağı yalnızca en yakın K durağın (ve
     # deponun) yanına taşımayı dener. Uzak bir noktanın yanına taşımak neredeyse
@@ -199,6 +234,9 @@ class Problem:
         max_stops_per_route: int | None = None,
         break_at_s: float | None = None,
         break_s: float = 0.0,
+        traffic: Sequence[float] | None = None,
+        day_start_s: float = 0.0,
+        hard_windows: bool = False,
     ) -> Problem:
         """
         Düğüm sıralı matristen problem indeksli matrise.
@@ -224,6 +262,9 @@ class Problem:
             max_stops_per_route=max_stops_per_route,
             break_at_s=break_at_s,
             break_s=break_s,
+            traffic=None if traffic is None else tuple(float(f) for f in traffic),
+            day_start_s=day_start_s,
+            hard_windows=hard_windows,
         )
 
 

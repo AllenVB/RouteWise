@@ -108,3 +108,76 @@ export function useEtaAccuracy(from: string, to: string) {
     queryFn: () => api(`/analytics/eta-accuracy?${p}`, { schema: etaAccuracySchema }),
   });
 }
+
+const rangeParams = (from: string, to: string) => {
+  const p = new URLSearchParams();
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
+  return p;
+};
+
+const drivenTotalsSchema = z.object({
+  distanceKm: z.number(),
+  durationS: z.number(),
+  fuelL: z.number(),
+  /** Fiyat yoksa null. */
+  costTry: z.number().nullable(),
+  co2Kg: z.number(),
+});
+export type DrivenTotals = z.infer<typeof drivenTotalsSchema>;
+
+export const drivenCostSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  /** Yolu ölçülemeyen tamamlanmış rotalar (kapanış yok ya da yol grafında kopuk bacak). */
+  unmeasured: z.number(),
+  planned: drivenTotalsSchema.nullable(),
+  driven: drivenTotalsSchema.nullable(),
+  /** (sürülen − planlanan) / planlanan, %. */
+  costDiffPct: z.number().nullable(),
+  distanceDiffPct: z.number().nullable(),
+  routes: z.array(z.object({
+    routeId: z.number(),
+    planDate: z.string(),
+    plate: z.string().nullable(),
+    plannedStops: z.number(),
+    visitedStops: z.number(),
+    postponedStops: z.number(),
+    reroutes: z.number(),
+    planned: drivenTotalsSchema,
+    driven: drivenTotalsSchema,
+  })),
+});
+export type DrivenCost = z.infer<typeof drivenCostSchema>;
+
+/** Planlanan ve sürülen maliyet: tamamlanan rotalar, kuryenin kapanış sırasıyla. */
+export function useDrivenCost(from: string, to: string) {
+  return useQuery({
+    queryKey: ['driven-cost', from, to],
+    queryFn: () => api(`/analytics/driven-cost?${rangeParams(from, to)}`, { schema: drivenCostSchema }),
+  });
+}
+
+export const trafficProfileSchema = z.object({
+  enabled: z.boolean(),
+  lookbackDays: z.number(),
+  hours: z.array(z.object({
+    hour: z.number(),
+    observations: z.number(),
+    /** Ham eğim: bir serbest akış saniyesi gerçekte kaç saniye sürüyor; az veride null. */
+    slope: z.number().nullable(),
+    /** Kesişim: o saatte kapıda geçen ortalama süre, sn. */
+    doorTimeS: z.number().nullable(),
+    /** Planın kullandığı çarpan: 1'e çekilmiş ve sınırlanmış; öğrenilmediyse 1. */
+    factor: z.number(),
+    learned: z.boolean(),
+  })),
+});
+export type TrafficProfile = z.infer<typeof trafficProfileSchema>;
+
+export function useTrafficProfile() {
+  return useQuery({
+    queryKey: ['traffic-profile'],
+    queryFn: () => api('/analytics/traffic-profile', { schema: trafficProfileSchema }),
+  });
+}

@@ -65,6 +65,28 @@ public interface ShipmentRepository
     List<Shipment> findPlannableOnAt(@Param("date") LocalDate date, @Param("depotId") Long depotId,
                                      @Param("central") boolean central);
 
+    /**
+     * Shipments of one depot that hold a delivery window on {@code date}: due that day
+     * (waiting, planned, on the road or already delivered) or postponed to it. A postponed
+     * shipment whose day has passed is plannable any day from then on, so it books today
+     * ({@code isToday}). The one being edited ({@code excludeId}) is left out — its own
+     * choice is not a booking yet.
+     */
+    @Query("""
+            SELECT s FROM Shipment s
+            WHERE s.timeWindowStart IS NOT NULL
+              AND s.id <> :excludeId
+              AND ((s.deliveryDate = :date AND s.status IN (com.routewise.shipment.ShipmentStatus.BEKLEMEDE,
+                        com.routewise.shipment.ShipmentStatus.PLANLANDI, com.routewise.shipment.ShipmentStatus.YOLDA,
+                        com.routewise.shipment.ShipmentStatus.TESLIM_EDILDI))
+                OR (s.status = com.routewise.shipment.ShipmentStatus.ERTELENDI
+                    AND (s.postponedTo = :date OR (:isToday = TRUE AND s.postponedTo < :date))))
+              AND (s.depotId = :depotId OR (:central = TRUE AND s.depotId IS NULL))
+            """)
+    List<Shipment> findWindowedOn(@Param("date") LocalDate date, @Param("isToday") boolean isToday,
+                                  @Param("depotId") Long depotId, @Param("central") boolean central,
+                                  @Param("excludeId") long excludeId);
+
     /** Cargo waiting in a depot (not yet on a vehicle): per depot id, kg and count; null = central. */
     @Query(value = """
             SELECT depot_id AS depotId, COALESCE(SUM(weight_kg), 0) AS storedKg, COUNT(*) AS storedCount

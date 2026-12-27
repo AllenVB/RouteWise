@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.routewise.auth.AuthenticatedUser;
 import com.routewise.recipient.MyShipmentService.MyShipment;
+import com.routewise.shipment.TimeWindowCapacity.Availability;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -56,10 +57,18 @@ public class MyShipmentController {
     @Operation(summary = "Teslimat saatim",
             description = "Alıcı kargosu için saat aralığı seçer ya da kaldırır (ikisi de boş). Planlama bu "
                     + "aralığa uymaya çalışır; garanti değildir. Kurye kargoyu aldıysa 409 ADDRESS_LOCKED; "
-                    + "başkasının kargosu 404.")
+                    + "o günün aralığı doluysa 409 TIME_WINDOW_FULL; başkasının kargosu 404.")
     public MyShipment setTimeWindow(@PathVariable Long id, @RequestBody TimeWindowRequest body,
                                     @AuthenticationPrincipal AuthenticatedUser caller) {
         return service.setTimeWindow(caller.id(), id, body.start(), body.end());
+    }
+
+    @GetMapping("/{id}/time-windows")
+    @Operation(summary = "Seçilebilir teslimat saatleri",
+            description = "Kargonun günündeki hazır aralıklar ve doluluğu. Dolu aralık seçilemez (409 "
+                    + "TIME_WINDOW_FULL). Teslim tarihi olmayan kargoda kapasite yoktur (capacity null).")
+    public Availability timeWindows(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser caller) {
+        return service.timeWindows(caller.id(), id);
     }
 
     @PostMapping("/{id}/postpone")

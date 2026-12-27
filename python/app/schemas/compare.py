@@ -80,5 +80,7 @@ class TourCompareResponse(CamelModel):
     reference_is_optimal: bool = Field(
         ..., description="true: referans kesin optimum; false: n > 10, referans bulunan en iyi çözüm.")
     exhaustive_skipped: str | None
+    held_karp_skipped: str | None = Field(
+        None, description="Held-Karp koşmadıysa sebebi (durak sayısı ya da saate bağlı amaç).")
     results: list[TourAlgorithmOut]
     unassigned: list[UnassignedOut]

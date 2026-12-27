@@ -26,7 +26,11 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @Transactional
 // Yeniden rotalama testte eşzamanlıdır: test transaction'ı hiç commit edilmez,
 // commit sonrası bekleyen bir iş hiç koşmazdı.
-@TestPropertySource(properties = {"spring.liquibase.contexts=test", "routewise.reroute.debounce=0s"})
+// Her farklı @MockitoBean birleşimi ayrı bir bağlam ve bağlantı havuzu açar; Spring bağlamları
+// önbellekte tutar. Hikari'nin 10 açık bağlantısıyla bir düzine bağlam paylaşılan konteynerin
+// 100 bağlantı sınırını aşar ("too many clients"); küçük havuz bunu önler.
+@TestPropertySource(properties = {"spring.liquibase.contexts=test", "routewise.reroute.debounce=0s",
+        "spring.datasource.hikari.maximum-pool-size=4", "spring.datasource.hikari.minimum-idle=1"})
 public abstract class ApiTest {
 
     @ServiceConnection

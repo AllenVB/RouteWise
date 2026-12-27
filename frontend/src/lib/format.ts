@@ -5,6 +5,8 @@ const num = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 
 export const formatKm = (meters: number) => `${km.format(meters / 1000)} km`;
 export const formatNumber = (n: number) => num.format(n);
+/** CO₂ gibi kütleler: "12,3 kg". */
+export const formatKg = (n: number) => `${num.format(n)} kg`;
 
 const tl = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
 export const formatTry = (n: number) => tl.format(n);

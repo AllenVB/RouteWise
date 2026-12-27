@@ -16,6 +16,7 @@ import com.routewise.address.AddressRepository;
 import com.routewise.common.error.ApiException;
 import com.routewise.common.error.ErrorCode;
 import com.routewise.common.geo.Points;
+import com.routewise.cost.EmissionProperties;
 import com.routewise.courier.CourierProperties;
 import com.routewise.depot.Depot;
 import com.routewise.depot.DepotService;
@@ -61,14 +62,16 @@ public class RunService {
     private final UserRepository users;
     private final Clock clock;
     private final CourierProperties courierProps;
+    private final EmissionProperties emissions;
 
     public RunService(OptimizationRunRepository runs, PlannedRouteRepository routes,
                       RouteStopRepository stops, DeliveryPlanRepository plans,
                       ShipmentRepository shipments, AddressRepository addresses,
                       VehicleRepository vehicles, DepotService depots, OptimizerClient optimizer,
                       RecipientRepository recipients, UserRepository users, Clock clock,
-                      CourierProperties courierProps) {
+                      CourierProperties courierProps, EmissionProperties emissions) {
         this.clock = clock;
+        this.emissions = emissions;
         this.courierProps = courierProps;
         this.runs = runs;
         this.routes = routes;
@@ -172,7 +175,7 @@ public class RunService {
                     r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalLoadKg(),
                     r.getTotalFuelL(), r.getTotalCostTry(),
                     rs.stream().map(s -> stopDetail(s, shipmentById, addressById, people)).toList(),
-                    geometry, r.getBreakAfterSeq(), r.getBreakDurationS()));
+                    geometry, r.getBreakAfterSeq(), r.getBreakDurationS(), emissions.co2Kg(r.getTotalFuelL())));
         }
 
         Integer makespan = runRoutes.stream().map(PlannedRoute::getTotalDurationS)
@@ -238,10 +241,11 @@ public class RunService {
         return out;
     }
 
-    static RunSummary summary(OptimizationRun r, Integer makespanS) {
+    RunSummary summary(OptimizationRun r, Integer makespanS) {
         return new RunSummary(r.getId(), r.getPlanId(), r.getAlgorithm(), r.isApplied(), r.isBaseline(),
                 r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalFuelL(), r.getTotalCostTry(),
-                r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt(), makespanS);
+                r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt(), makespanS,
+                emissions.co2Kg(r.getTotalFuelL()));
     }
 
     private static <T> Map<Long, T> byId(List<T> rows, Function<T, Long> id) {

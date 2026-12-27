@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+
 /** Karşılaştırılan yöntemler: ne yapar, nerede kalır. */
 const RIVALS: { name: string; does: string; limit: string }[] = [
   { name: 'Rastgele rota (geliş sırası)', does: 'Siparişleri girildiği sırayla araçlara dizer.', limit: 'Hiç optimizasyon yok; karşılaştırma tabanı.' },
@@ -90,6 +92,17 @@ export function AlgorithmPage() {
             <li><b>10'dan fazla kargo → en hızlı:</b> öncelik hepsini gününde dağıtmak; iş araçlara bölünür, son dönen araç en erken döner; ek araç ancak günü yeterince erken bitiriyorsa çıkar.</li>
           </ul>
           <p className="muted">Diğer yöntemler her zaman maliyete göre koşar; karşılaştırma tabanı değişmez.</p>
+        </section>
+
+        <section className="card stack" aria-label="Kesin yöntemler ve laboratuvar">
+          <h2>Kesin yöntemler ve laboratuvar</h2>
+          <p>
+            Küçük turlarda RouteWise gerçek optimumla ölçülür: <b>kesin arama (DFS)</b> 10 durağa, <b>Held-Karp</b>
+            (dinamik programlama) 18 durağa kadar optimumu kanıtlar. Büyük örneklerde karşılaştırma literatürün standart
+            test setleriyle yapılır: CVRPLIB ve Solomon örneklerinde ALNS, tabu arama ve küme önce-rota sonra
+            yöntemleriyle yan yana, ablasyon, anlamlılık testi ve Monte Carlo dayanıklılık analiziyle.
+          </p>
+          <p><Link to="/firma/laboratuvar">Algoritma laboratuvarına git →</Link></p>
         </section>
 
         <section className="card stack" aria-label="Depo yönlendirme">

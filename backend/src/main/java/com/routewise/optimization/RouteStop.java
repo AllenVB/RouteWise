@@ -54,6 +54,14 @@ public class RouteStop {
     @Column(name = "observed_service_s")
     private Integer observedServiceS;
 
+    /** Önceki noktadan bu durağa serbest akış (trafiksiz) yol süresi; trafik öğrenmesinin girdisi. */
+    @Column(name = "free_flow_from_prev_s")
+    private Integer freeFlowFromPrevS;
+
+    /** Önceki kapanıştan bu kapanışa ölçülen süre (yol + teslim), yalnızca planlanan sırada. */
+    @Column(name = "observed_gap_s")
+    private Integer observedGapS;
+
     /** Kapanış anında kuryenin konumu (isteğe bağlı) ve adrese uzaklığı, metre. */
     @Column(name = "closed_lat")
     private Double closedLat;
@@ -165,6 +173,15 @@ public class RouteStop {
         this.plannedServiceS = seconds;
     }
 
+    /** Planın bu bacak için kullandığı trafiksiz süre (trafik çarpanı öncesi). */
+    public void recordFreeFlow(Integer seconds) {
+        this.freeFlowFromPrevS = seconds;
+    }
+
+    public void observeGap(int seconds) {
+        this.observedGapS = seconds;
+    }
+
     public void observeService(int seconds) {
         this.observedServiceS = seconds;
     }
@@ -188,6 +205,8 @@ public class RouteStop {
     public String getFailureReason() { return failureReason; }
     public Integer getObservedServiceS() { return observedServiceS; }
     public Integer getPlannedServiceS() { return plannedServiceS; }
+    public Integer getFreeFlowFromPrevS() { return freeFlowFromPrevS; }
+    public Integer getObservedGapS() { return observedGapS; }
     public Double getClosedLat() { return closedLat; }
     public Double getClosedLon() { return closedLon; }
     public Integer getClosedAccuracyM() { return closedAccuracyM; }

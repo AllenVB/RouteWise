@@ -39,6 +39,10 @@ genel API'nin (frontend ↔ backend) parçası değildir.
 | `POST /internal/matrix` | `{nodeIds}` → mesafe (m) / süre (s) matrisi, ulaşılamaz hücre `null` |
 | `POST /internal/optimize` | depo + duraklar + araç + **matris** → optimize tur **ve** naive baseline |
 | `POST /internal/route-geometry` | ziyaret sırasıyla `nodeIds` → bacak bacak `[boylam, enlem]` koordinatları |
+| `GET /internal/lab/instances` | Standart test örnekleri (CVRPLIB A, Solomon) |
+| `GET /internal/lab/results` | `app/lab/results/lab-results.json` (deney paketi çıktısı); yoksa 404 `LAB_RESULTS_MISSING` |
+| `POST /internal/lab/solve` | Tek örnek, tek yöntem, hızlı bütçe; olurlu çözüm yoksa `feasible: false` |
+| `POST /internal/lab/robustness` | Planı (tamponla) kur, Monte Carlo ile yeniden yürüt |
 
 `/internal/optimize` matrisi yeniden hesaplamaz: backend cache'ten okuyup gönderir.
 Hata ayrımı backend'in kataloğunu izler:
@@ -68,6 +72,17 @@ Kurye iş yükü ve esnek zaman aralığı alanları (hepsi isteğe bağlı; ver
 | `maxStopsPerRoute` | Bir kuryenin en fazla durak sayısı — **sert kısıt**. Filonun taşıyabileceğinden fazla durak 409 döner |
 | `breakAtS`, `breakDurationS` | Mola (İş Kanunu md. 68): teslim bitişi `breakAtS`'e ulaşan ilk duraktan sonra `breakDurationS` mola. Rota süresine, ETA'lara ve çalışma günü sınırına eklenir; sürücü ücretine eklenmez (ara dinlenme çalışma süresinden sayılmaz). Rota molaya kalmadan biterse mola yoktur |
 
+Saate göre trafik (isteğe bağlı; verilmezse serbest akış, eski davranış):
+
+| İstek alanı | Anlamı |
+|---|---|
+| `trafficFactors` | Tam 24 çarpan (0,5–4), günün her yerel saati için serbest akış süresinin katı. Bir bacak **başladığı saatin** çarpanıyla uzar; teslim ve mola sonraki bacağın saatini kaydırır. Problemi zamanlı yapar: kesin arama, kurucular ve yerel arama aynı saat kuralıyla hesaplar |
+| `departureSecondOfDay` | Çıkış anı, yerel gece yarısından saniye (0–86 399); saat 0 buradan sayılır. `trafficFactors` ile birlikte zorunlu (yoksa 422) |
+
+Yanıtta durak başına `durationFromPrevS` trafikli bacak süresidir; `freeFlowFromPrevS` aynı
+bacağın matristeki serbest akış süresidir (trafik öğrenmesi buna göre ölçer, plan kendi
+çıktısıyla beslenmez). Trafik yoksa ikisi eşittir.
+
 Yanıtta durak başına `windowOffsetS` (negatif erken, pozitif geç, 0 içinde, aralık yoksa null),
 rota başına `breakAfterSequenceNo` ve `breakDurationS`, çözüm başına `timeWindowPenalty`,
 `fairnessPenalty`, `windowViolations` ve `workloadSpreadS` döner.
@@ -82,6 +97,23 @@ Depoyla gidiş-dönüş yolu olmayan duraklar hata değildir: `unassigned` liste
 
 Gerçek grafla duman testi (29.10.2026, 10 rastgele düğüm, tohum 42): nearest neighbor
 86,35 km, naive 100,04 km; geometri uzunluğu optimize toplamıyla birebir aynı.
+
+## Algoritma laboratuvarı
+
+`app/lab`: standart test setleri (`data/`, kaynaklar `data/README.md`), yöntemler
+(`methods.py`: NAIVE, GREEDY_NN, SAVINGS, CLUSTER, TABU, ALNS, ROUTEWISE), RouteWise ablasyon
+varyantları, Monte Carlo dayanıklılık (`robustness.py`) ve deney paketi (`suite.py`).
+
+```bash
+# Tam paket: 3 tohum, 3 işçi; yarıda kalırsa önbellekten devam eder
+docker compose exec -T python python -m app.lab.suite --seeds 3 --workers 3
+# Yalnızca bazı deneyler, hızlı bütçe
+docker compose exec -T python python -m app.lab.suite --quick --only exact,windows
+```
+
+Çıktı `app/lab/results/lab-results.json`; arayüzde Laboratuvar ekranı bunu gösterir.
+Problem modelinde `hard_windows=True` sert saat aralığıdır (erken gelen bekler, geç varış
+olursuz); günlük planlama esnek modelde kalır.
 
 ## Dijkstra'nın pgRouting ile doğrulanması
 

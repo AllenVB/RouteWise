@@ -12,6 +12,8 @@ const runSummarySchema = z.object({
   totalDurationS: z.number(),
   totalCostTry: z.number().nullable(),
   vehicleCount: z.number(),
+  /** Tahmini CO₂, kg (yakıt × katsayı). */
+  totalCo2Kg: z.number().nullable().optional(),
   /** Gün ne zaman biter: en uzun rota (son dönen araç), saniye. */
   makespanS: z.number().nullable().optional(),
 });

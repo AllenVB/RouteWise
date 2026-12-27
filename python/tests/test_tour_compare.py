@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app.vrp.compare import EXHAUSTIVE, compare_tours
+from app.vrp.compare import EXHAUSTIVE, HELD_KARP, compare_tours
 from app.vrp.exhaustive import MAX_STOPS, exhaustive_tour
 from app.vrp.metaheuristic.simulated_annealing import AnnealParams
 from app.vrp.model import CostParams, InfeasibleError, Vehicle
@@ -115,7 +115,8 @@ class TestCompareTours:
         cmp = compare_tours(p, repeats=3, seed=10, anneal=FAST)
 
         by = {r.algorithm: r for r in cmp.runs}
-        assert list(by) == ["NAIVE", "GREEDY_NN", "SAVINGS", "ROUTEWISE", EXHAUSTIVE]
+        assert list(by) == ["NAIVE", "GREEDY_NN", "SAVINGS", "ROUTEWISE", EXHAUSTIVE, HELD_KARP]
+        assert by[HELD_KARP].gap_pct == pytest.approx(0.0, abs=1e-9)   # iki kesin yöntem aynı optimum
         assert cmp.reference == EXHAUSTIVE and cmp.reference_is_optimal
         assert by[EXHAUSTIVE].gap_pct == 0.0
         assert all(r.gap_pct >= -1e-9 for r in cmp.runs)     # hiçbir sezgisel optimumu geçemez
@@ -125,12 +126,21 @@ class TestCompareTours:
         assert by["ROUTEWISE"].objective_min <= by["ROUTEWISE"].objective_max
         assert by[EXHAUSTIVE].explored > 0
 
-    def test_on_durak_ustunde_kesin_arama_atlanir(self):
+    def test_on_durak_ustunde_kesin_arama_atlanir_held_karp_optimumu_verir(self):
         p = scattered(MAX_STOPS + 2, 7)
         cmp = compare_tours(p, repeats=1, seed=1, anneal=FAST)
         assert EXHAUSTIVE not in {r.algorithm for r in cmp.runs}
-        assert not cmp.reference_is_optimal
         assert "12 durak" in cmp.exhaustive_skipped
+        assert cmp.reference == HELD_KARP and cmp.reference_is_optimal
+        assert cmp.held_karp_skipped is None
+        assert all(r.gap_pct >= -1e-9 for r in cmp.runs)
+
+    def test_saate_bagli_amacta_held_karp_atlanir_ve_sebebi_soylenir(self):
+        p = dataclasses.replace(scattered(MAX_STOPS + 2, 7), break_at_s=600.0, break_s=900.0)
+        cmp = compare_tours(p, repeats=1, seed=1, anneal=FAST)
+        assert HELD_KARP not in {r.algorithm for r in cmp.runs}
+        assert not cmp.reference_is_optimal
+        assert "Mola" in cmp.held_karp_skipped
         assert min(r.gap_pct for r in cmp.runs) == 0.0
 
     def test_ulasilamayan_durak_hepsinden_ayni_sekilde_cikar(self):

@@ -16,7 +16,7 @@ from collections.abc import Sequence
 
 from ..localsearch.state import RouteSet
 from ..model import DEPOT, Problem, Route, Vehicle
-from ..objective import after_service
+from ..objective import after_service, on_time, service_start
 from .insertion import insert_cheapest
 
 
@@ -51,7 +51,7 @@ def nearest_neighbor_fleet(problem: Problem, stops: Sequence[int]) -> list[list[
     """
     remaining = list(stops)
     routes: list[list[int]] = [[] for _ in problem.vehicles]
-    dist, demand, t, svc = problem.dist_rows, problem.demand, problem.dur_rows, problem.service
+    dist, demand, svc = problem.dist_rows, problem.demand, problem.service
     limit = math.inf if problem.max_duration_s is None else problem.max_duration_s + 1e-6
     order = sorted(range(len(problem.vehicles)), key=lambda k: -problem.vehicles[k].capacity_kg)
 
@@ -61,12 +61,18 @@ def nearest_neighbor_fleet(problem: Problem, stops: Sequence[int]) -> list[list[
         load, clock, current, rested = 0.0, 0.0, DEPOT, False
 
         def done_at(x: int, clock: float, current: int, rested: bool) -> tuple[float, bool]:
-            return after_service(problem, clock + t[current][x] + svc[x], rested)
+            arrive = service_start(problem, x, clock + problem.travel_s(current, x, clock))
+            return after_service(problem, arrive + svc[x], rested)
 
         def fits(x: int, load: float, clock: float, current: int, rested: bool, cap: float = cap) -> bool:
-            # Kapasite + o durağa gidip teslim edip (gerekirse mola verip) depoya dönebilecek zaman
-            return (load + demand[x] <= cap and math.isfinite(dist[current][x])
-                    and done_at(x, clock, current, rested)[0] + t[x][DEPOT] <= limit)
+            # Kapasite + (sert aralıkta) zamanında varış + o durağa gidip teslim edip
+            # (gerekirse mola verip) depoya dönebilecek zaman
+            if load + demand[x] > cap or not math.isfinite(dist[current][x]):
+                return False
+            if not on_time(problem, x, clock + problem.travel_s(current, x, clock)):
+                return False
+            done = done_at(x, clock, current, rested)[0]
+            return done + problem.travel_s(x, DEPOT, done) <= limit
 
         while len(routes[k]) < max_stops:
             cands = [j for j in range(len(remaining)) if fits(remaining[j], load, clock, current, rested)]

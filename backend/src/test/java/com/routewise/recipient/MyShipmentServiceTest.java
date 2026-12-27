@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,9 @@ import com.routewise.optimization.RouteStop;
 import com.routewise.optimization.RouteStopRepository;
 import com.routewise.shipment.Shipment;
 import com.routewise.shipment.ShipmentRepository;
+import com.routewise.shipment.TimeWindowCapacity;
+import com.routewise.shipment.TimeWindowCapacity.Availability;
+import com.routewise.shipment.TimeWindowCapacity.SlotAvailability;
 import com.routewise.shipment.TimeWindowService;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -33,8 +37,9 @@ class MyShipmentServiceTest {
     private final AddressRepository addresses = mock(AddressRepository.class);
     private final RouteStopRepository stops = mock(RouteStopRepository.class);
     private final TimeWindowService timeWindows = mock(TimeWindowService.class);
+    private final TimeWindowCapacity capacity = mock(TimeWindowCapacity.class);
     private final MyShipmentService service = new MyShipmentService(recipients, shipments, addresses, stops,
-            timeWindows);
+            timeWindows, capacity);
 
     private Shipment mine;
 
@@ -87,6 +92,46 @@ class MyShipmentServiceTest {
         assertThat(view.eta()).isEqualTo(Instant.parse("2026-11-03T06:00:00Z"));
         assertThat(view.stopStatus()).isEqualTo("BEKLEMEDE");
         assertThat(view.failureReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("Dolu saat aralığı alıcıya 409 TIME_WINDOW_FULL")
+    void fullSlotIsRefused() {
+        LocalTime nine = LocalTime.of(9, 0);
+        LocalTime noon = LocalTime.of(12, 0);
+        when(capacity.fullSlotFor(mine, nine, noon)).thenReturn(new SlotAvailability(nine, noon, 4, 4, true));
+
+        assertThatThrownBy(() -> service.setTimeWindow(3L, 51L, nine, noon))
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.TIME_WINDOW_FULL);
+    }
+
+    @Test
+    @DisplayName("Kilitli kargoda kural önce konuşur: dolu aralık değil ADDRESS_LOCKED")
+    void lockBeatsFullSlot() {
+        LocalTime nine = LocalTime.of(9, 0);
+        LocalTime noon = LocalTime.of(12, 0);
+        when(capacity.fullSlotFor(mine, nine, noon)).thenReturn(new SlotAvailability(nine, noon, 4, 4, true));
+        org.mockito.Mockito.doThrow(new ApiException(ErrorCode.ADDRESS_LOCKED, "kilitli"))
+                .when(timeWindows).apply(mine, nine, noon);
+
+        assertThatThrownBy(() -> service.setTimeWindow(3L, 51L, nine, noon))
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.ADDRESS_LOCKED);
+    }
+
+    @Test
+    @DisplayName("Boş aralık kaydedilir; günün doluluğu kargonun kendi seçimi hariç sorulur")
+    void freeSlotIsSavedAndAvailabilityIsPerShipment() {
+        LocalTime nine = LocalTime.of(9, 0);
+        LocalTime noon = LocalTime.of(12, 0);
+        Availability day = new Availability(1L, null, 2, 900, false, List.of());
+        when(capacity.forShipment(mine)).thenReturn(day);
+
+        service.setTimeWindow(3L, 51L, nine, noon);
+
+        org.mockito.Mockito.verify(timeWindows).apply(mine, nine, noon);
+        assertThat(service.timeWindows(3L, 51L)).isSameAs(day);
+        assertThatThrownBy(() -> service.timeWindows(3L, 99L))
+                .extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.NOT_FOUND);
     }
 
     @Test

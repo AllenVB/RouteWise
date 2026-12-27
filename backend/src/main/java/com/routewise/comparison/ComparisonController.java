@@ -61,7 +61,8 @@ public class ComparisonController {
     @PostMapping("/plans/{id}/compare/tour")
     @Operation(summary = "Seviye 2 — tur sırası karşılaştırması",
             description = "Tek araç, planın rotaya alınabilir kargoları (ya da `shipmentIds` alt kümesi, en fazla "
-                    + "100): NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE ve en fazla 10 durakta DFS_EXHAUSTIVE (kanıtlı "
+                    + "100): NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE; en fazla 10 durakta DFS_EXHAUSTIVE, en fazla 18 "
+                    + "durakta ve amaç saate bağlı değilse (aralık, mola, trafik yok) HELD_KARP (ikisi de kanıtlı "
                     + "optimum). Her algoritma `repeats` kez (varsayılan 3, en fazla 10) koşar; ROUTEWISE her "
                     + "tekrarda başka tohumla, amacı medyan olan koşu raporlanır. Sapma referansa göredir: "
                     + "`referenceIsOptimal` false ise referans bulunan en iyi çözümdür. Plan değişmez. "

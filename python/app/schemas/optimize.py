@@ -8,7 +8,7 @@ Python servisi matrisi yeniden hesaplamaz ve iş verisi tutmaz.
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
@@ -17,6 +17,10 @@ from ..vrp.metaheuristic.simulated_annealing import AnnealParams
 from ..vrp.model import CostParams, Problem, Stop, Vehicle
 from ..vrp.solve import Algorithm
 from .base import CamelModel
+
+# Trafik çarpanının makul aralığı: serbest akıştan biraz hızlı (boş yol) ile dört katı yavaş arası.
+MIN_TRAFFIC_FACTOR = 0.5
+MAX_TRAFFIC_FACTOR = 4.0
 
 
 class StopIn(CamelModel):
@@ -115,6 +119,13 @@ class ProblemRequest(CamelModel):
                                 "(çıkıştan; İş Kanunu md. 68: çalışma süresinin ortası). Verilmezse mola yok.")
     break_duration_s: float | None = Field(
         None, ge=0, le=4 * 3600, description="Mola süresi; ücretlendirilmez. Boşsa mola yok.")
+    traffic_factors: list[Annotated[float, Field(ge=MIN_TRAFFIC_FACTOR, le=MAX_TRAFFIC_FACTOR)]] | None = Field(
+        None, min_length=24, max_length=24,
+        description="Saate göre trafik: günün her saati (0-23) için serbest akış süresinin çarpanı. "
+                    "Bir bacak, başladığı saatin çarpanıyla uzar. Verilmezse serbest akış.")
+    departure_second_of_day: float | None = Field(
+        None, ge=0, lt=86_400,
+        description="Çıkış anı, yerel gece yarısından saniye; trafik çarpanının saatini bulmak için.")
 
     @property
     def start_node(self) -> int | None:
@@ -135,6 +146,8 @@ class ProblemRequest(CamelModel):
         eksik = sorted(gerekli - bilinen)
         if eksik:
             raise ValueError(f"matriste olmayan düğümler: {eksik[:10]}")
+        if self.traffic_factors is not None and self.departure_second_of_day is None:
+            raise ValueError("trafficFactors verildiyse departureSecondOfDay da gerekli")
         return self
 
     def to_problem(self) -> Problem:
@@ -161,6 +174,8 @@ class ProblemRequest(CamelModel):
             max_stops_per_route=self.max_stops_per_route,
             break_at_s=self.break_at_s,
             break_s=self.break_duration_s or 0.0,
+            traffic=self.traffic_factors,
+            day_start_s=self.departure_second_of_day or 0.0,
         )
 
     def anneal_params(self) -> AnnealParams:
@@ -196,7 +211,9 @@ class StopOut(CamelModel):
     sequence_no: int = Field(..., description="1'den başlar; depo listede yer almaz.")
     arrival_s: float = Field(..., description="Depodan çıkıştan bu durağa varışa geçen süre; ETA'nın temeli.")
     distance_from_prev_m: float
-    duration_from_prev_s: float
+    duration_from_prev_s: float = Field(..., description="Önceki noktadan yol süresi; trafik verildiyse çarpanlı.")
+    free_flow_from_prev_s: float | None = Field(
+        None, description="Aynı bacağın serbest akış süresi (matristeki): trafik öğrenmesi bunu kullanır.")
     window_offset_s: float | None = Field(
         None, description="Varışın zaman aralığına göre yeri: negatif erken, pozitif geç, 0 içinde; aralık yoksa null.")
 

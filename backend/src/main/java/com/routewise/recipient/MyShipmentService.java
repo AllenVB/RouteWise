@@ -13,11 +13,15 @@ import java.util.stream.Collectors;
 import com.routewise.address.Address;
 import com.routewise.address.AddressRepository;
 import com.routewise.common.error.ApiException;
+import com.routewise.common.error.ErrorCode;
 import com.routewise.optimization.RouteStop;
 import com.routewise.optimization.RouteStopRepository;
 import com.routewise.shipment.Shipment;
 import com.routewise.shipment.ShipmentRepository;
 import com.routewise.shipment.ShipmentStatus;
+import com.routewise.shipment.TimeWindowCapacity;
+import com.routewise.shipment.TimeWindowCapacity.Availability;
+import com.routewise.shipment.TimeWindowCapacity.SlotAvailability;
 import com.routewise.shipment.TimeWindowService;
 
 import org.springframework.stereotype.Service;
@@ -37,11 +41,13 @@ public class MyShipmentService {
     private final AddressRepository addresses;
     private final RouteStopRepository stops;
     private final TimeWindowService timeWindows;
+    private final TimeWindowCapacity capacity;
 
     public MyShipmentService(RecipientRepository recipients, ShipmentRepository shipments,
                              AddressRepository addresses, RouteStopRepository stops,
-                             TimeWindowService timeWindows) {
+                             TimeWindowService timeWindows, TimeWindowCapacity capacity) {
         this.timeWindows = timeWindows;
+        this.capacity = capacity;
         this.recipients = recipients;
         this.shipments = shipments;
         this.addresses = addresses;
@@ -84,15 +90,34 @@ public class MyShipmentService {
         return view(List.of(s)).get(0);
     }
 
-    /** The recipient picks (or clears) a delivery window for their own shipment. */
+    /**
+     * The recipient picks (or clears) a delivery window for their own shipment. A full slot
+     * cannot be picked (409 TIME_WINDOW_FULL) — unless the shipment already holds it.
+     */
     @Transactional
     public MyShipment setTimeWindow(Long userId, Long shipmentId, LocalTime start, LocalTime end) {
+        Shipment s = own(userId, shipmentId);
+        // Doluluk eski seçime göre ölçülür; kurallar (kilit, biçim, depo saatleri) önce konuşur.
+        SlotAvailability full = capacity.fullSlotFor(s, start, end);
+        timeWindows.apply(s, start, end);
+        if (full != null) {
+            throw new ApiException(ErrorCode.TIME_WINDOW_FULL, "Bu saat aralığı o gün için dolu ("
+                    + full.start() + "–" + full.end() + "). Başka bir aralık seçin.");
+        }
+        return view(List.of(s)).get(0);
+    }
+
+    /** The slots of the shipment's day, with how full each is; its own choice is not counted. */
+    @Transactional(readOnly = true)
+    public Availability timeWindows(Long userId, Long shipmentId) {
+        return capacity.forShipment(own(userId, shipmentId));
+    }
+
+    private Shipment own(Long userId, Long shipmentId) {
         Long recipientId = recipientIdOf(userId);
-        Shipment s = shipments.findById(shipmentId)
+        return shipments.findById(shipmentId)
                 .filter(x -> x.getRecipientId().equals(recipientId))
                 .orElseThrow(() -> ApiException.notFound("Kargo"));
-        timeWindows.apply(s, start, end);
-        return view(List.of(s)).get(0);
     }
 
     private Long recipientIdOf(Long userId) {

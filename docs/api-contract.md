@@ -61,6 +61,7 @@ söyler, özür dilemez.
 | 409 | `SHIPMENT_NOT_POSTPONABLE` | Teslim edilmiş kargo ertelenmek istendi ya da kurye durağı az önce kapattı |
 | 409 | `EXPERIMENT_RUNNING` | Bir deney zaten çalışıyor |
 | 409 | `SUGGESTION_CLOSED` | Erteleme önerisi zaten sonuçlandırılmış (ertelendi, bugün kalsın denildi ya da geçersiz) |
+| 409 | `TIME_WINDOW_FULL` | Alıcı, o günün kapasitesi dolmuş saat aralığını seçmek istedi (kargo zaten o aralıktaysa engel yok) |
 | 422 | `OUTSIDE_SERVICE_AREA` | Nokta Bandırma sınırı dışında |
 | 422 | `TOO_FAR_FROM_ROAD` | Nokta en yakın yola eşikten uzak |
 | 502 | `OPTIMIZER_UNAVAILABLE` | Python servisine ulaşılamıyor |
@@ -131,7 +132,7 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | GET | `/runs/{id}` | F6 | Koşu metrikleri + rotalar |
 | POST | `/plans/{id}/dispatch` | F6 | Uygulanan koşuyu kuryelere sevk et |
 | GET | `/routes/{id}` | F7 | Rota detayı: duraklar, ETA, yük, maliyet |
-| POST | `/plans/{id}/compare/tour` | F8 | Seviye 2 — `{vehicleId?, shipmentIds?, repeats? (1–10, varsayılan 3), randomSeed?}`. Tek araç; NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE ve en fazla 10 durakta DFS_EXHAUSTIVE. Algoritma başına çözüm, süre medyanı, `gapPct` (referansa göre), ROUTEWISE için tohum ve en iyi/en kötü amaç. `referenceIsOptimal` false ise referans bulunan en iyi çözümdür. Plan değişmez; en fazla 100 kargo. Tek araca/güne sığmıyorsa 409 `NO_FEASIBLE_SOLUTION` |
+| POST | `/plans/{id}/compare/tour` | F8 | Seviye 2 — `{vehicleId?, shipmentIds?, repeats? (1–10, varsayılan 3), randomSeed?}`. Tek araç; NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE, en fazla 10 durakta DFS_EXHAUSTIVE ve en fazla 18 durakta, amaç saate bağlı değilse HELD_KARP (koşmadıysa nedeni `heldKarpSkipped`). Algoritma başına çözüm, süre medyanı, `gapPct` (referansa göre), ROUTEWISE için tohum ve en iyi/en kötü amaç. `referenceIsOptimal` false ise referans bulunan en iyi çözümdür. Plan değişmez; en fazla 100 kargo. Tek araca/güne sığmıyorsa 409 `NO_FEASIBLE_SOLUTION` |
 | POST | `/compare/path` | F8 | Seviye 1 — her uç `from: {lat, lon}` (en yakın yol düğümüne bağlanır, hizmet alanı dışıysa 422 `OUTSIDE_SERVICE_AREA`) ya da `fromNodeId`; `weight` `DISTANCE`/`DURATION`, `repeats` 1–20 (varsayılan 5). Dijkstra, A*, BFS, DFS: uzunluk, süre, kenar ve gezilen düğüm sayısı, süre medyanı, Dijkstra'dan sapma %, yol ve koordinatlar |
 | POST | `/compare/experiments` | F8 | `{scenarios? (5–100, 30), stopCount? (3–10, 10), radiusM? (500–15000, 3000), repeats? (1–5, 3), seed?, vehicleId?}` → 202. Tohumdan N sentetik senaryo (gerçek yol grafı), her birinde Seviye 2; sonunda RouteWise ile NAIVE/GREEDY_NN/SAVINGS arasında tek yönlü Wilcoxon ve eşleştirilmiş t. Arka planda; aynı anda tek deney (409 `EXPERIMENT_RUNNING`) |
 | GET | `/compare/experiments` | F8 | Son 20 deney, özetleriyle |
@@ -139,10 +140,17 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | GET | `/comparisons/{id}` | F8 | Kaydedilmiş karşılaştırma, hesaplandığı gibi; `level` `PATH` ya da `TOUR` yanıtın biçimini belirler |
 | GET | `/analytics/savings?period=&from=&to=` | F9 | `period=WEEK\|MONTH\|YEAR` (varsayılan MONTH); `from`/`to` verilmezse bugüne kadar 12 hafta / 12 ay / 5 yıl, en fazla 10 yıl. Yalnızca sevk edilmiş planlar, her biri kendi naive baseline'ıyla; `buckets` (dönem başlangıcı/bitişi, plan, teslimat, maliyetler, `savingsTry`, ağırlıklı `savingsPct`, mesafe) ve `total` |
 | GET | `/analytics/eta-accuracy?from=&to=` | F9 | Plan ve gerçek: sevk edilmiş planlarda teslim edilen duraklar. Sapma = kuryenin dokunuşu − (ETA + planlanan teslim süresi), dk; ±15 dk zamanında. `overall`, `couriers` (kurye başına sapma + ölçülen teslim süresi), `byHour` (planlanan varış saatine göre), `windows` (saat aralığına uyum), ölçülen/planlanan teslim süresi ortalamaları. Varsayılan son 30 gün, en fazla 1 yıl |
+| GET | `/analytics/driven-cost?from=&to=` | F9 | Planlanan ve sürülen: sevk edilmiş planlarda **tamamlanan** rotalar. Sürülen yol kuryenin kapanış sırasıdır (depo → kapanan duraklar → depo, kendi yol grafımızdan); süre = depodan ilk durağa serbest akış + ilk durağın planlanan teslim süresi + ilk ve son kapanış arası + dönüş serbest akış. Para planla aynı model (yakıt + molasız sürücü süresi + aracın günü), planın günündeki fiyatlarla. `planned`/`driven` toplamları (`distanceKm`, `durationS`, `fuelL`, `costTry`, `co2Kg`), `costDiffPct`, `distanceDiffPct`, rota başına durak/erteleme/yeniden rotalama sayısı; yolu ölçülemeyen rota `unmeasured`. Varsayılan son 30 gün, en fazla 1 yıl |
+| GET | `/analytics/traffic-profile` | F9 | Saate göre trafik: 24 saat için `observations`, ham `slope` (bir serbest akış saniyesinin gerçek karşılığı), `doorTimeS` (kesişim: kapıda geçen süre), planın kullandığı `factor` (1'e çekilmiş, sınırlanmış) ve `learned`. `enabled`, `lookbackDays` |
+| GET | `/time-windows/availability?depotId=&date=` | F3 | Deponun o günkü hazır aralıkları (`routewise.time-window.slots`, depo saatlerine kırpılır): `capacity` = ⌊araç × aralık süresi × kullanım oranı ÷ durak başı süre⌋, `booked` (aralığın ortası o aralıkta olan, o güne ait aralıklı kargolar; ertelenmiş kargo yeni gününe, o gün geçtiyse bugüne sayılır), `full`. Durak başı süre deponun ölçülmüş kapanış aralıklarının medyanı (`measured`), yoksa varsayılan. Firma dolu aralığı yine de atayabilir. `depotId` yoksa merkez depo; `date` zorunlu |
 | GET | `/depots` | — | Depolar: doluluk, filo, dağıtım saatleri, `maxStopsPerRoute` (null = sınırsız), `breakEnabled`, `breakMinutes` |
 | PUT | `/depots/{id}/workload` | — | `{maxStopsPerRoute (1–299 ya da null), breakEnabled}` adil iş yükü: kurye başına durak sınırı (sert kısıt) ve İş Kanunu md. 68 molası (çalışma günü ≤ 4 sa 15 dk, ≤ 7,5 sa 30 dk, üstü 1 sa; günün ortasında). Bir sonraki optimizasyondan geçerli |
 | GET | `/analytics/export?format=&period=&from=&to=` | F9 | `format=XLSX\|PDF` → dosya (`Content-Disposition: attachment`). Excel 5 sayfa; PDF 3 sayfa (tasarruf, Seviye 1, Seviye 2 deneyi) |
 | GET | `/vehicles` | F6 | Filo (salt okunur, seed) |
+| GET | `/lab/instances` | F10 | Standart test örnekleri: CVRPLIB A (27 CVRP) ve Solomon (56 VRPTW); `bksDistance`, `bksVehicles`, `bksOptimal` |
+| GET | `/lab/results` | F10 | Hazır deney paketi (`python -m app.lab.suite`), olduğu gibi: `cvrp`/`vrptw`/`ablation` (örnek başına sonuç, yöntem özeti, eşleştirilmiş testler), `fleet`, `windows`, `robustness`, `exact`. Üretilmediyse 404 `NOT_FOUND` |
+| POST | `/lab/solve` | F10 | `{instance, method (NAIVE\|GREEDY_NN\|SAVINGS\|CLUSTER\|TABU\|ALNS\|ROUTEWISE), seed? (1), hardWindows? (true)}` → hızlı bütçeyle tek koşu: mesafe, `gapPct`, araç, süre, düzlem koordinatları ve rotalar, ALNS'de `operatorWeights`. Olurlu çözüm yoksa 200 ve `feasible: false`; bilinmeyen örnek 404 |
+| POST | `/lab/robustness` | F10 | `{instance, method?, seed?, buffer? (0–0,5), travelCv?, serviceCv?, dayCv?, samples? (50–2000, 1000)}` → Monte Carlo: `onTimePct`, `daysWithLatePct`, `meanLateS`, `overtimePct`, makespan ortalama/p95 |
 
 ### 5.2 Kurye
 
@@ -188,7 +196,8 @@ oranından (varsayılan %15) fazla pahalılaştırırsa öneri açılır.
 |---|---|---|---|
 | GET | `/me/shipments` | A2 | Alıcının kargoları |
 | GET | `/me/shipments/{id}` | A3 | Kargo detayı + ETA + durum geçmişi |
-| PUT | `/me/shipments/{id}/time-window` | A3 | `{start, end}` — teslimat saatim (sabah/öğle/akşam ya da kaldır). Kurallar firmadakiyle aynı; kargo sevk edildiyse 409 `ADDRESS_LOCKED`, başkasının kargosu 404. Yanıtta `timeWindowEditable` |
+| PUT | `/me/shipments/{id}/time-window` | A3 | `{start, end}` — teslimat saatim (sabah/öğle/akşam ya da kaldır). Kurallar firmadakiyle aynı; kargo sevk edildiyse 409 `ADDRESS_LOCKED`, o günün aralığı doluysa 409 `TIME_WINDOW_FULL`, başkasının kargosu 404. Yanıtta `timeWindowEditable` |
+| GET | `/me/shipments/{id}/time-windows` | A3 | Kargonun günündeki hazır aralıklar ve doluluğu (biçim `/time-windows/availability` ile aynı; kargonun kendi seçimi sayılmaz). Teslim tarihi olmayan kargoda `capacity` null: sınır yok |
 | POST | `/me/shipments/{id}/postpone` | A3 | `{date}` — başka gün gelsin (yarın … +14 gün). Kurye yoldaysa durak rotadan çıkar, rota son kapanan duraktan yeniden hesaplanır |
 | GET | `/me/addresses` | A4 | Alıcının adresleri |
 | POST | `/me/addresses` | A4 | Yeni adres |
@@ -217,7 +226,7 @@ doğrulamayı ayırmak, hatalı noktanın veritabanına hiç girmemesini sağlar
 | `/auth/**` | ✓ | ✓ | ✓ |
 | `/dashboard`, `/shipments/**`, `/plans/**`, `/runs/**`, `/routes/**` | ✓ | — | — |
 | `/addresses/**` (doğrulama) | ✓ | — | — |
-| `/compare/**`, `/comparisons/**`, `/analytics/**` | ✓ | — | — |
+| `/compare/**`, `/comparisons/**`, `/analytics/**`, `/lab/**` | ✓ | — | — |
 | `/vehicles` | ✓ | — | — |
 | `/courier/**` | ✓ (okuma) | ✓ (kendi) | — |
 | `/me/**` | — | — | ✓ (kendi) |
@@ -244,6 +253,7 @@ Her ekranın ihtiyacı karşılanıyor mu, karşılıksız uç var mı?
 | F7 Rota detayı | `GET /routes/{id}` |
 | F8 Karşılaştırma | `POST /plans/{id}/compare/tour`, `POST /compare/path`, `GET /comparisons/{id}` |
 | F9 Tasarruf raporları | `GET /analytics/savings`, `GET /analytics/export` |
+| F10 Algoritma laboratuvarı | `GET /lab/instances`, `GET /lab/results`, `POST /lab/solve`, `POST /lab/robustness` |
 | K2 Bugünkü rotam | `GET /courier/route` |
 | K3 Durak detayı | `GET /courier/stops/{id}`, `POST .../deliver`, `POST .../fail` |
 | K4 Harita | `GET /courier/route` (geometri dahil) |
@@ -344,7 +354,9 @@ tez ölçümü savunulamaz.
   amaçtaki gecikme cezasıdır, para değildir ve maliyete eklenmez
 - `savingsPct` TL maliyet üzerinden naive baseline'a göre; `distanceSavingsPct` korunur
 - `randomSeed` ROUTEWISE koşusunda her zaman döner (verilmediyse üretilen); diğerlerinde null
-- `GET /runs/{id}` rotalarında `totalFuelL`, `totalCostTry` vardır
+- `GET /runs/{id}` rotalarında `totalFuelL`, `totalCostTry` ve `co2Kg` vardır; koşu özetlerinde
+  (`GET /plans/{id}/runs`, optimize yanıtı) `totalCo2Kg`. CO₂ = yakıt × `routewise.emissions.co2-kg-per-fuel-l`
+  (varsayılan 2,615 kg/L dizel) — planın tahminidir
 
 **Faz 2 sürümü (30.10.2026)** — tarihçe için:
 

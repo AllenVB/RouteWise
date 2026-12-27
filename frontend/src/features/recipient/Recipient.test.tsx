@@ -88,6 +88,45 @@ describe('recipient screens', () => {
         expect(screen.queryByLabelText('Teslimat saatim')).not.toBeInTheDocument();
       });
 
+      it('should not offer a full slot but keep the one the shipment already holds', async () => {
+        const slot = (start: string, end: string, full: boolean) => ({ start, end, capacity: 9, booked: full ? 9 : 2, full });
+        server.use(
+          http.get('/api/v1/me/shipments/51', () => HttpResponse.json(shipment({
+            status: 'BEKLEMEDE', eta: null, stopStatus: null, timeWindowEditable: true,
+            timeWindowStart: '15:00:00', timeWindowEnd: '18:00:00',
+          }))),
+          http.get('/api/v1/me/shipments/51/time-windows', () => HttpResponse.json({
+            depotId: 1, date: '2026-12-28', vehicles: 1, stopSeconds: 900, measured: false,
+            slots: [slot('09:00:00', '12:00:00', true), slot('12:00:00', '15:00:00', false), slot('15:00:00', '18:00:00', true)],
+          })),
+        );
+        renderAt('/alici/kargolar/:id', <MyShipmentDetailPage />, [], '/alici/kargolar/51');
+
+        expect(await screen.findByRole('option', { name: 'Sabah 09–12 (dolu)' })).toBeDisabled();
+        expect(screen.getByRole('option', { name: 'Öğle 12–15' })).toBeEnabled();
+        // Kendi aralığı dolu sayılmaz: seçili kalır.
+        expect(screen.getByRole('option', { name: 'Akşam 15–18' })).toBeEnabled();
+        expect(screen.getByLabelText('Teslimat saatim')).toHaveValue('EVENING');
+        expect(screen.getByText('Dolu aralıklar o gün için kurye kapasitesine ulaştı.')).toBeInTheDocument();
+      });
+
+      it('should show the refusal when a slot filled up meanwhile', async () => {
+        server.use(
+          http.get('/api/v1/me/shipments/51', () => HttpResponse.json(shipment({
+            status: 'BEKLEMEDE', eta: null, stopStatus: null, timeWindowEditable: true,
+          }))),
+          http.put('/api/v1/me/shipments/51/time-window', () => HttpResponse.json(
+            apiError('TIME_WINDOW_FULL', 'Bu saat aralığı o gün için dolu (09:00–12:00). Başka bir aralık seçin.'),
+            { status: 409 })),
+        );
+        const user = userEvent.setup();
+        renderAt('/alici/kargolar/:id', <MyShipmentDetailPage />, [], '/alici/kargolar/51');
+
+        await user.selectOptions(await screen.findByLabelText('Teslimat saatim'), 'Sabah 09–12');
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Başka bir aralık seçin.');
+      });
+
       it('should show the server refusal', async () => {
         server.use(
           http.get('/api/v1/me/shipments/51', () => HttpResponse.json(shipment({

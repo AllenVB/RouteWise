@@ -142,7 +142,7 @@ export const planSchema = z.object({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-export const algorithmSchema = z.enum(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE']);
+export const algorithmSchema = z.enum(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE', 'DFS_EXHAUSTIVE', 'HELD_KARP']);
 export type Algorithm = z.infer<typeof algorithmSchema>;
 
 export const excludedShipmentSchema = z.object({
@@ -163,6 +163,8 @@ export const optimizeResponseSchema = z.object({
   /** Gerçek para: yakıt + sürücü + araç sabit gideri. */
   totalCostTry: z.number().nullable(),
   totalFuelL: z.number().nullable(),
+  /** O yakıtın tahmini CO₂'si, kg (yakıt × katsayı; varsayılan dizel 2,615 kg/L). */
+  totalCo2Kg: z.number().nullable().optional(),
   /** Amaçtaki gecikme cezası — para değildir, maliyete eklenmez. */
   priorityPenalty: z.number().nullable(),
   randomSeed: z.number().nullable(),
@@ -229,6 +231,7 @@ export const runDetailSchema = z.object({
     totalDurationS: z.number(),
     totalCostTry: z.number().nullable(),
     totalFuelL: z.number().nullable(),
+    totalCo2Kg: z.number().nullable().optional(),
     randomSeed: z.number().nullable(),
   }),
   depot: z.object({ name: z.string(), lat: z.number(), lon: z.number() }),
@@ -246,6 +249,8 @@ export const runDetailSchema = z.object({
     /** Kuryenin yasal molayı bu duraktan sonra vermesi planlandı; yoksa null. */
     breakAfterSeq: z.number().nullable().optional(),
     breakDurationS: z.number().nullable().optional(),
+    /** Rotanın yakıtından tahmini CO₂, kg. */
+    co2Kg: z.number().nullable().optional(),
   })),
   geometryAvailable: z.boolean(),
 });
@@ -264,3 +269,22 @@ export const dispatchResultSchema = z.object({
   })),
 });
 export type DispatchResult = z.infer<typeof dispatchResultSchema>;
+
+/** Bir günün hazır saat aralıkları ve doluluğu (kapasite = araç × aralık süresi × kullanım ÷ durak başı süre). */
+export const timeWindowAvailabilitySchema = z.object({
+  depotId: z.number(),
+  date: z.string().nullable(),
+  vehicles: z.number(),
+  stopSeconds: z.number(),
+  /** Durak başı süre deponun ölçülmüş kapanışlarından mı (yoksa varsayılan). */
+  measured: z.boolean(),
+  slots: z.array(z.object({
+    start: z.string(),
+    end: z.string(),
+    /** Teslim günü bilinmiyorsa null: sınır yok. */
+    capacity: z.number().nullable(),
+    booked: z.number(),
+    full: z.boolean(),
+  })),
+});
+export type TimeWindowAvailability = z.infer<typeof timeWindowAvailabilitySchema>;

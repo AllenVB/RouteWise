@@ -181,6 +181,8 @@ function PathTable({ result, shown, onToggle }: {
 // --- Seviye 2 ------------------------------------------------------------------
 
 const MAX_EXACT = 10;
+/** Held-Karp (dinamik programlama) 2ⁿ·n² durum açar: 18 durakta yarım saniye. */
+const MAX_DP = 18;
 
 function TourSection() {
   const [date, setDate] = useState(todayLocal());
@@ -215,7 +217,8 @@ function TourSection() {
         <h2 style={{ margin: 0 }}>Seviye 2 — tur sırası</h2>
         <p className="muted">
           Tek araç, aynı kargolar: her algoritma aynı matris, maliyet ve çalışma günüyle. En fazla {MAX_EXACT} kargoda
-          kesin arama gerçek optimumu bulur ve diğerleri ona göre ölçülür. Plan değişmez.
+          kesin arama (DFS), en fazla {MAX_DP} kargoda Held-Karp gerçek optimumu bulur ve diğerleri ona göre ölçülür.
+          Held-Karp saate bağlı amaçta (saat aralığı, mola, trafik) koşmaz. Plan değişmez.
         </p>
       </div>
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -246,7 +249,8 @@ function TourSection() {
       <details>
         <summary>
           Kargolar: {picked.size === 0 ? 'planın doğrulanmış tüm kargoları' : `${picked.size} kargo seçildi`}
-          {picked.size > MAX_EXACT && ` — ${MAX_EXACT}'dan fazla, kesin arama koşmaz`}
+          {picked.size > MAX_EXACT && ` — ${MAX_EXACT}'dan fazla, DFS koşmaz`}
+          {picked.size > MAX_DP && `, Held-Karp da koşmaz`}
         </summary>
         {routable.length === 0 && <p className="muted">Adresi doğrulanmış bekleyen kargo yok.</p>}
         <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
@@ -276,6 +280,7 @@ function TourResult({ result }: { result: TourComparison }) {
         {result.referenceIsOptimal
           ? 'sapma kanıtlı optimuma göre (kesin arama).'
           : `sapma bulunan en iyi çözüme göre (${result.referenceAlgorithm ? tourLabel[result.referenceAlgorithm] : '—'}); ${result.exhaustiveSkipped ?? ''}`}
+        {result.heldKarpSkipped && ` Held-Karp koşmadı: ${result.heldKarpSkipped}`}
         {result.unassigned.length > 0 && ` ${result.unassigned.length} kargo rotaya alınamadı.`}
       </div>
       <div className="table-wrap">

@@ -12,7 +12,9 @@ public enum Algorithm {
     GREEDY_NN,
     SAVINGS,
     ROUTEWISE,
-    DFS_EXHAUSTIVE;
+    DFS_EXHAUSTIVE,
+    /** Dynamic programming exact tour, up to 18 stops; comparison only, like DFS_EXHAUSTIVE. */
+    HELD_KARP;
 
     /** Only RouteWise draws random numbers, so only its runs carry a seed. */
     public boolean isSeeded() {
@@ -20,6 +22,6 @@ public enum Algorithm {
     }
 
     public boolean isAvailable() {
-        return this != DFS_EXHAUSTIVE;
+        return this != DFS_EXHAUSTIVE && this != HELD_KARP;
     }
 }

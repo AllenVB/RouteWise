@@ -61,6 +61,32 @@ routewise:
     # "yarına ertele" önerilir (0.15 = %15).
     suggest-postpone-above: 0.15
 
+  time-window:
+    # Seçilebilir teslimat saatleri; ekrandaki hazır seçeneklerle aynı olmalı (frontend lib/timeWindow.ts).
+    slots: ["09:00-12:00", "12:00-15:00", "15:00-18:00"]
+    # Aralığın ne kadarı aralıklı teslimata ayrılır; kalanı aralıksız kargolara ve yola.
+    utilization: 0.8
+    # Ölçüm yokken bir durağın süresi (yol + teslim), saniye.
+    default-stop-s: 900
+    lookback-days: 60
+    min-observations: 10
+
+  emissions:
+    # Yanan her litre yakıtın CO₂'si (kg). 2,615 dizel içindir (MIT CTL / NTM); benzinli filo ~2,31.
+    co2-kg-per-fuel-l: 2.615
+
+  traffic:
+    # Saate göre trafik: kurye kapanışlarından saat başına "serbest akışın kaç katı" öğrenilir
+    # ve planlar bununla yapılır. Kapalıysa ya da henüz veri yoksa serbest akış (eski davranış).
+    enabled: true
+    lookback-days: 60
+    # Bir saatte bundan az gözlem varsa o saat serbest akış sayılır.
+    min-observations: 10
+    # Az veride çarpanı 1'e çeken ağırlık (gözlem sayısı cinsinden).
+    prior-weight: 20
+    min-factor: 0.8
+    max-factor: 2.5
+
   courier:
     # Bir durak kapanınca sıradaki bu kadar açık durağın alıcısına "kurye yaklaşıyor" gider (0 kapatır).
     approach-stops-ahead: 3

@@ -251,6 +251,18 @@ OSM her yol parçasında `maxspeed` taşır: süre = segment uzunluğu / hız s�
 olmayan segmentler için yol tipine göre varsayılan hız atanır. Buna durak başına **servis
 süresi** eklenir.
 
+Bu **serbest akış** süresidir; matris ve önbellek ona göre kalır. Trafik onun üstüne, saat
+başına bir çarpanla biner (`TrafficLearner`): canlı GPS olmadığından tek ölçüm, planlanan
+sırayla kapanan iki ardışık durağın kapanış aralığıdır ve bu aralık `kapı süresi + çarpan ×
+serbest akış bacağı`dır. Aynı saatteki uzun ve kısa bacaklar ikisini ayırır: en küçük
+kareler eğimi çarpan, kesişimi kapıdaki ortalama süredir. Az veride eğim gürültülüdür;
+`(n·eğim + k)/(n + k)` ile 1'e çekilir ve sınırlanır, yeterli gözlemi olmayan saat 1 kalır.
+Öğrenme serbest akış bacağına dayanır, planın trafikli bacağına değil — çarpan kendini
+beslemez. Hiçbir saat öğrenilmediyse optimizer'a çarpan gitmez: plan eskisiyle birebir aynı.
+Optimizer çarpanı bacağın başladığı saate göre uygular (kesin arama, kurucular, yerel arama
+ve ETA'lar aynı kuralla). Adrese özgü teslim süresi öğrenmesi (`ServiceTimeLearner`) aynı
+aralıktan planın trafikli bacağını düşer; ikisi ayrı ölçülerdir.
+
 ### Doğrulama
 
 pgRouting'in `pgr_dijkstra` fonksiyonu, bizim Dijkstra implementasyonumuzun **doğruluk
@@ -321,9 +333,24 @@ optimumundan sapma (%).
 | **Clarke-Wright savings** | Klasik kurucu heuristik, RouteWise'ın 1. adımı |
 | **RouteWise** | Projenin kendi algoritması |
 | **DFS-exhaustive** (n ≤ 10) | Tam arama → **gerçek optimum** |
+| **Held-Karp** (n ≤ 18) | Dinamik programlama, 2ⁿ·n² → **gerçek optimum**; amaç saate bağlıysa (aralık, mola, trafik) koşmaz |
 
 DFS burada meşrudur: backtracking ile tüm permütasyonları gezer. "RouteWise, gerçek
-optimumun %X içinde" diyebilmeyi sağlar — raporun en güçlü nicel iddiası.
+optimumun %X içinde" diyebilmeyi sağlar — raporun en güçlü nicel iddiası. Held-Karp aynı
+optimumu alt kümeler üzerinden bulur; ikisi birlikte koştuğunda sonuçları eşit olmak
+zorundadır (ayrışırsa karşılaştırma hata verir).
+
+### Seviye 3 — Standart test setleri (algoritma laboratuvarı)
+
+Kendi senaryolarımızın ötesinde, literatürün herkesin ölçtüğü örnekleri: **CVRPLIB Augerat
+A** (27 CVRP, kanıtlı optimum) ve **Solomon** (56 VRPTW, sert saat aralığı). Veriler
+`python/app/lab/data` altında, kaynakları `README.md`'de. Yöntemler: Naive, Nearest
+Neighbor, Clarke-Wright, küme önce-rota sonra (kapasiteli k-medoid), tabu arama, **ALNS**
+(Ropke ve Pisinger, 2006) ve RouteWise. Deney paketi (`python -m app.lab.suite`) sabit
+tohumlarla koşar: CVRP ve VRPTW karşılaştırması, RouteWise bileşen ablasyonu, filo
+büyüklüğü etkisi, sert ve esnek aralık, Monte Carlo dayanıklılık (tamponlu plan) ve kesin
+yöntemlerin süre ölçeklenmesi. Sonuç dosyası arayüzde **Laboratuvar** ekranında tablo ve
+grafiklerle gösterilir; aynı ekrandan tek örnekte canlı koşu yapılır.
 
 Metrikler: toplam mesafe, süre, yakıt (L), maliyet (TL), araç sayısı, hesaplama süresi (ms),
 optimumdan sapma (%).

@@ -2,6 +2,13 @@ package com.routewise.optimization.client;
 
 import java.util.List;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.routewise.common.error.ApiException;
+import com.routewise.lab.LabDtos.LabInstance;
+import com.routewise.lab.LabDtos.LabRobustnessRequest;
+import com.routewise.lab.LabDtos.LabRobustnessResult;
+import com.routewise.lab.LabDtos.LabSolveRequest;
+import com.routewise.lab.LabDtos.LabSolveResult;
 import com.routewise.optimization.client.OptimizerDtos.GeometryRequest;
 import com.routewise.optimization.client.OptimizerDtos.GeometryResult;
 import com.routewise.optimization.client.OptimizerDtos.OptimizeRequest;
@@ -18,6 +25,8 @@ import com.routewise.optimization.client.OptimizerDtos.PairedResult;
 import com.routewise.optimization.client.OptimizerDtos.TourScenarioRequest;
 import com.routewise.optimization.client.OptimizerDtos.TourScenarioResult;
 
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -48,7 +57,7 @@ public class OptimizerClient {
                 .body(PathCompareResult.class));
     }
 
-    /** Level 2: NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE and, up to 10 stops, DFS_EXHAUSTIVE. */
+    /** Level 2: NAIVE, GREEDY_NN, SAVINGS, ROUTEWISE; DFS_EXHAUSTIVE up to 10 stops, HELD_KARP up to 18. */
     public TourCompareResult compareTour(TourCompareRequest request) {
         return OptimizerCalls.call("tur karsilastirma", () -> optimizerClient.post()
                 .uri("/internal/compare/tour")
@@ -100,5 +109,53 @@ public class OptimizerClient {
                 .body(new GeometryRequest(nodeIds))
                 .retrieve()
                 .body(GeometryResult.class));
+    }
+
+    // --- /internal/lab: algorithm lab on standard benchmarks ---
+
+    public List<LabInstance> labInstances() {
+        return OptimizerCalls.call("lab ornekleri", () -> optimizerClient.get()
+                .uri("/internal/lab/instances")
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<LabInstance>>() {}));
+    }
+
+    /**
+     * The precomputed suite output, passed through as it is: a large nested report the
+     * backend neither stores nor reshapes (the frontend validates it with its own schema).
+     * A 404 there (not generated yet) is the user's 404, raised before {@link OptimizerCalls}
+     * would turn every other 4xx into INTERNAL_ERROR.
+     */
+    public JsonNode labResults() {
+        return OptimizerCalls.call("lab sonuclari", () -> optimizerClient.get()
+                .uri("/internal/lab/results")
+                .retrieve()
+                .onStatus(s -> s.value() == HttpStatus.NOT_FOUND.value(), (req, res) -> {
+                    throw ApiException.notFound("Hazır laboratuvar sonucu");
+                })
+                .body(JsonNode.class));
+    }
+
+    /** One live run on the quick budget; an unknown instance is a 404. */
+    public LabSolveResult labSolve(LabSolveRequest request) {
+        return OptimizerCalls.call("lab cozum", () -> optimizerClient.post()
+                .uri("/internal/lab/solve")
+                .body(request)
+                .retrieve()
+                .onStatus(s -> s.value() == HttpStatus.NOT_FOUND.value(), (req, res) -> {
+                    throw ApiException.notFound("Test örneği");
+                })
+                .body(LabSolveResult.class));
+    }
+
+    public LabRobustnessResult labRobustness(LabRobustnessRequest request) {
+        return OptimizerCalls.call("lab dayaniklilik", () -> optimizerClient.post()
+                .uri("/internal/lab/robustness")
+                .body(request)
+                .retrieve()
+                .onStatus(s -> s.value() == HttpStatus.NOT_FOUND.value(), (req, res) -> {
+                    throw ApiException.notFound("Test örneği");
+                })
+                .body(LabRobustnessResult.class));
     }
 }

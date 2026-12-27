@@ -151,6 +151,7 @@ describe('ComparisonPage (F8)', () => {
       server.use(http.post('/api/v1/plans/3/compare/tour', () => HttpResponse.json({
         ...tourResult, stopCount: 14, referenceAlgorithm: 'ROUTEWISE', referenceIsOptimal: false,
         exhaustiveSkipped: '14 durak; kesin arama en fazla 10 durakta koşar.',
+        heldKarpSkipped: 'Mola süreyi sıraya bağlıyor.',
         results: tourResult.results.filter((r) => r.algorithm !== 'DFS_EXHAUSTIVE'),
       })));
       const user = userEvent.setup();
@@ -159,7 +160,7 @@ describe('ComparisonPage (F8)', () => {
       await user.click(await within(level2).findByRole('button', { name: 'Karşılaştır' }));
 
       expect(await within(level2).findByRole('status'))
-        .toHaveTextContent('sapma bulunan en iyi çözüme göre (RouteWise); 14 durak; kesin arama en fazla 10 durakta koşar.');
+        .toHaveTextContent('sapma bulunan en iyi çözüme göre (RouteWise); 14 durak; kesin arama en fazla 10 durakta koşar. Held-Karp koşmadı: Mola süreyi sıraya bağlıyor.');
     });
 
     it('should not offer the comparison when the day has no plan', async () => {

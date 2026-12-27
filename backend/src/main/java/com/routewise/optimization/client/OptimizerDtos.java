@@ -38,6 +38,8 @@ public final class OptimizerDtos {
      * @param breakAtS   statutory break (İş Kanunu md. 68) after the first stop finishing at or after
      *                   this many seconds from departure; null = no break
      * @param breakDurationS length of that break; unpaid, but counts towards the workday and ETAs
+     * @param trafficFactors 24 multipliers of free-flow time, one per local hour; null = free flow
+     * @param departureSecondOfDay local seconds since midnight at departure; required with traffic
      */
     public record OptimizeRequest(
             String algorithm,
@@ -53,7 +55,33 @@ public final class OptimizerDtos {
             String goal,
             Integer maxStopsPerRoute,
             Double breakAtS,
-            Double breakDurationS) {
+            Double breakDurationS,
+            List<Double> trafficFactors,
+            Double departureSecondOfDay) {
+
+        /** No traffic profile: free-flow travel times. */
+        public OptimizeRequest(String algorithm, long depotNodeId, List<StopIn> stops, List<VehicleIn> vehicles,
+                               MatrixIn matrix, CostParamsIn costParams, Long randomSeed,
+                               List<WarmRouteIn> warmStart, Double maxRouteDurationS, Long startNodeId,
+                               String goal, Integer maxStopsPerRoute, Double breakAtS, Double breakDurationS) {
+            this(algorithm, depotNodeId, stops, vehicles, matrix, costParams, randomSeed, warmStart,
+                    maxRouteDurationS, startNodeId, goal, maxStopsPerRoute, breakAtS, breakDurationS, null, null);
+        }
+
+        /**
+         * The same request with learned traffic: each leg is stretched by the factor of the hour
+         * it starts in. No factors (null or empty) keeps free-flow times.
+         *
+         * @param departureSecondOfDay local seconds since midnight at departure (where hour 0 is)
+         */
+        public OptimizeRequest withTraffic(List<Double> factors, int departureSecondOfDay) {
+            if (factors == null || factors.isEmpty()) {
+                return this;
+            }
+            return new OptimizeRequest(algorithm, depotNodeId, stops, vehicles, matrix, costParams, randomSeed,
+                    warmStart, maxRouteDurationS, startNodeId, goal, maxStopsPerRoute, breakAtS, breakDurationS,
+                    factors, (double) departureSecondOfDay);
+        }
 
         /** No stop cap, no break. */
         public OptimizeRequest(String algorithm, long depotNodeId, List<StopIn> stops, List<VehicleIn> vehicles,
@@ -166,7 +194,11 @@ public final class OptimizerDtos {
         }
     }
 
-    /** @param windowOffsetS negative early, positive late, 0 inside the time window; null = no window */
+    /**
+     * @param durationFromPrevS  travel time of the leg, with traffic when a profile was sent
+     * @param windowOffsetS      negative early, positive late, 0 inside the time window; null = no window
+     * @param freeFlowFromPrevS  the same leg without traffic — what traffic learning measures against
+     */
     public record StopOut(
             long stopId,
             long nodeId,
@@ -174,11 +206,22 @@ public final class OptimizerDtos {
             double arrivalS,
             double distanceFromPrevM,
             double durationFromPrevS,
-            Double windowOffsetS) {
+            Double windowOffsetS,
+            Double freeFlowFromPrevS) {
 
         public StopOut(long stopId, long nodeId, int sequenceNo, double arrivalS, double distanceFromPrevM,
                        double durationFromPrevS) {
-            this(stopId, nodeId, sequenceNo, arrivalS, distanceFromPrevM, durationFromPrevS, null);
+            this(stopId, nodeId, sequenceNo, arrivalS, distanceFromPrevM, durationFromPrevS, null, null);
+        }
+
+        public StopOut(long stopId, long nodeId, int sequenceNo, double arrivalS, double distanceFromPrevM,
+                       double durationFromPrevS, Double windowOffsetS) {
+            this(stopId, nodeId, sequenceNo, arrivalS, distanceFromPrevM, durationFromPrevS, windowOffsetS, null);
+        }
+
+        /** Free-flow seconds; older optimizer answers without it carry the plain leg time. */
+        public int freeFlowSeconds() {
+            return (int) Math.round(freeFlowFromPrevS != null ? freeFlowFromPrevS : durationFromPrevS);
         }
     }
 
@@ -199,13 +242,14 @@ public final class OptimizerDtos {
      */
     public record TourCompareResult(int repeats, List<Long> seeds, String referenceAlgorithm,
                                     boolean referenceIsOptimal, String exhaustiveSkipped,
-                                    List<TourAlgorithmOut> results, List<UnassignedOut> unassigned) {}
+                                    List<TourAlgorithmOut> results, List<UnassignedOut> unassigned,
+                                    String heldKarpSkipped) {}
 
     /**
      * @param solution          null when this algorithm could not build a feasible tour ({@code error})
      * @param computationTimeMs median of the repeats
      * @param randomSeed        ROUTEWISE only: seed of the reported (median) run
-     * @param explored          DFS_EXHAUSTIVE only: search nodes opened
+     * @param explored          exact methods only: DFS_EXHAUSTIVE search nodes opened, HELD_KARP states filled
      */
     public record TourAlgorithmOut(String algorithm, boolean feasible, String error, SolutionOut solution,
                                    double computationTimeMs, Double gapPct, Long randomSeed,
