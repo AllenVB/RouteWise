@@ -2,6 +2,11 @@ package com.routewise.optimization;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -62,6 +67,10 @@ public class OptimizationRun {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** Shipments plannable when the run was made (ascending ids, comma separated); null on older runs. */
+    @Column(name = "input_shipment_ids")
+    private String inputShipmentIds;
+
     protected OptimizationRun() {}
 
     public OptimizationRun(Long planId, Algorithm algorithm, boolean applied, boolean baseline,
@@ -106,4 +115,24 @@ public class OptimizationRun {
     public Integer getComputationTimeMs() { return computationTimeMs; }
     public Long getRandomSeed() { return randomSeed; }
     public Instant getCreatedAt() { return createdAt; }
+
+    /**
+     * Records the shipments this run was given, routable and excluded alike: what the
+     * route screen compares with today's orders to tell whether the route is out of date.
+     * Set once, before the run is saved.
+     */
+    public OptimizationRun withInputs(Collection<Long> shipmentIds) {
+        this.inputShipmentIds = shipmentIds.stream().sorted().distinct().map(String::valueOf)
+                .collect(Collectors.joining(","));
+        return this;
+    }
+
+    /** The recorded input shipments; empty for runs made before inputs were recorded. */
+    public Optional<Set<Long>> inputs() {
+        if (inputShipmentIds == null) {
+            return Optional.empty();
+        }
+        return Optional.of(Arrays.stream(inputShipmentIds.split(",")).filter(t -> !t.isBlank())
+                .map(Long::valueOf).collect(Collectors.toSet()));
+    }
 }

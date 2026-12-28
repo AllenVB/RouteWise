@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -349,6 +350,34 @@ public class OptimizationService {
 
     public record Candidates(List<Shipment> routable, List<ExcludedShipment> excluded, Map<Long, Long> nodeOf) {}
 
+    /**
+     * Whether the day's orders moved since the applied run was made.
+     *
+     * @param changed true when at least one order was added or left (transferred, deleted,
+     *                postponed away); always false for a dispatched plan, a plan with no run
+     *                yet, and runs made before their inputs were recorded
+     * @param added   orders plannable now that the run did not see
+     * @param removed orders the run saw that are no longer plannable here
+     */
+    public record Freshness(boolean changed, int added, int removed) {}
+
+    public Freshness freshness(Long planId) {
+        DeliveryPlan plan = plans.findById(planId).orElseThrow(() -> ApiException.notFound("Plan"));
+        if (!plan.getStatus().isOptimizable()) {
+            return new Freshness(false, 0, 0);
+        }
+        Set<Long> before = runs.findByPlanIdAndAppliedTrue(planId).flatMap(OptimizationRun::inputs).orElse(null);
+        if (before == null) {
+            return new Freshness(false, 0, 0);
+        }
+        Set<Long> now = shipments.findPlannableOnAt(plan.getPlanDate(), plan.getDepotId(),
+                        plan.getDepotId().equals(depots.primaryId()))
+                .stream().map(Shipment::getId).collect(Collectors.toSet());
+        int added = (int) now.stream().filter(id -> !before.contains(id)).count();
+        int removed = (int) before.stream().filter(id -> !now.contains(id)).count();
+        return new Freshness(added + removed > 0, added, removed);
+    }
+
     private OptimizeResponse persist(Long planId, Algorithm algorithm, OptimizeResult r, Candidates c, Goal goal,
                                      Instant departure, Map<Long, Integer> plannedService) {
         // Kilit altında yeniden kontrol: optimizasyon sürerken plan sevk edilmiş olabilir.
@@ -359,10 +388,14 @@ public class OptimizationService {
         // NAIVE istendiyse sonuç zaten baseline'dır: aynı çözüm iki satır olmaz.
         // Baseline kurulamadıysa (sıkı çalışma günü) yalnızca optimize koşu yazılır.
         boolean naiveOnly = algorithm == Algorithm.NAIVE;
+        // Rota ekranı bu listeyi o anki siparişlerle karşılaştırır (eklenen, aktarılan).
+        List<Long> inputs = new ArrayList<>(c.routable().stream().map(Shipment::getId).toList());
+        c.excluded().forEach(e -> inputs.add(e.shipmentId()));
         OptimizationRun baseline = null;
         List<PlannedRoute> baselineRoutes = List.of();
         if (r.baseline() != null) {
-            baseline = runs.save(toRun(planId, Algorithm.NAIVE, naiveOnly, true, r.baseline(), null));
+            baseline = runs.save(toRun(planId, Algorithm.NAIVE, naiveOnly, true, r.baseline(), null)
+                    .withInputs(inputs));
             baselineRoutes = saveRoutes(baseline, r.baseline(), departure, plannedService);
         }
 
@@ -370,7 +403,7 @@ public class OptimizationService {
         List<PlannedRoute> appliedRoutes = baselineRoutes;
         if (!naiveOnly) {
             applied = runs.save(toRun(planId, algorithm, true, false, r.result(),
-                    algorithm.isSeeded() ? r.randomSeed() : null));
+                    algorithm.isSeeded() ? r.randomSeed() : null).withInputs(inputs));
             appliedRoutes = saveRoutes(applied, r.result(), departure, plannedService);
         }
 

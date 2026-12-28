@@ -4,8 +4,17 @@
 
 Lojistik Dağıtım Süreçlerinde Dinamik Rota ve Araç Optimizasyonu Sağlayan Akıllı Yazılım Sistemi
 
-> **Durum:** Faz 0 — altyapı ve veri hattı kuruluyor. Uygulama kodu henüz yazılmadı.
-> Yol planı: [docs/roadmap.md](docs/roadmap.md)
+## Kısaca
+
+Bandırma'da kargo dağıtan bir firma her sabah aynı soruyu sorar: hangi kurye hangi kargoları,
+hangi sırayla götürsün ki yakıt, mesai ve araç en az harcansın? RouteWise bu planı kendi
+algoritmasıyla kurar, gün içinde bir alıcı teslimatı ertelediğinde rotayı kuryenin altından
+yeniden hesaplar ve ayın sonunda "geliş sırasıyla dağıtsaydık" durumuna göre ne kadar
+kazandırdığını raporlar. Firma, kurye ve alıcı için üç ayrı ekranı vardır.
+
+> **Durum:** Uygulama çalışıyor: sipariş girişi ve depo seçimi, rota optimizasyonu, kuryeye sevk,
+> yolda yeniden rotalama, tasarruf raporları ve algoritma laboratuvarı. Bilinen eksikler:
+> [docs/known-limitations.md](docs/known-limitations.md) · Yol planı: [docs/roadmap.md](docs/roadmap.md)
 
 ---
 
@@ -15,7 +24,7 @@ Kargo dağıtım süreçlerinde oluşan **yakıt, zaman ve araç kullanım maliy
 azaltmak amacıyla dinamik rota optimizasyonu gerçekleştiren bir yazılım sistemi
 geliştirmek.
 
-**Kapsam:** Bandırma içi kargo dağıtımı, tek dağıtım merkezi.
+**Kapsam:** Bandırma içi kargo dağıtımı, üç dağıtım merkezi.
 
 ## Özgün Yanı
 
@@ -46,7 +55,8 @@ kendi günlük planında dağıtır (`/firma/depolar`, Rota sayfasında depo se�
 gününde dağıtılsın: son dönen aracın süresi en kısa), arası fiyat/performans (dengeli).
 
 Müşteri zaman penceresi **esnektir**: firma ya da alıcı sabah/öğle/akşam seçer, pencere
-dışı varış amaç fonksiyonuna TL/saat ceza yazar (sert pencere/VRPTW yok). Depo başına kurye
+dışı varış amaç fonksiyonuna TL/saat ceza yazar (günlük planlamada sert pencere yok; sert
+pencere yalnızca optimizer'da ve laboratuvar deneylerinde, VRPTW olarak). Depo başına kurye
 başına durak sınırı ve İş Kanunu md. 68 molası, rotalar arası iş yükü farkına ceza ve adres
 bazında öğrenilen teslim süresi de planlamaya girer; "Plan ve gerçek" ekranı ETA'ların
 ne kadar tuttuğunu gösterir.
@@ -68,9 +78,32 @@ ikisi birlikte. Karşılaştırılan yöntemlerin çözümleri başlangıç oldu
 hedefte hiçbirinden kötü çıkmaz. Her hamlede kapasite ve maksimum rota süresi olurluluğu
 kontrol edilir.
 
-Çözüm kalitesi iki referansa karşı ölçülür: her koşuda hesaplanan **naive baseline**'a
-göre tasarruf yüzdesi, ve küçük örneklerde **DFS-exhaustive** ile bulunan gerçek
-optimuma göre sapma.
+Çözüm kalitesi üç referansa karşı ölçülür: her koşuda hesaplanan **naive baseline**'a
+göre tasarruf yüzdesi; küçük örneklerde kesin optimuma göre sapma (10 durağa kadar
+**DFS-exhaustive**, saat aralığı, mola ve trafik yoksa 18 durağa kadar **Held-Karp** dinamik
+programlaması); ve literatürün standart test setleri (aşağıda).
+
+### Algoritma laboratuvarı
+
+`/firma/laboratuvar` sayfası RouteWise'ı herkesin kullandığı test setlerinde rakip yöntemlerle
+ölçer: CVRPLIB A seti (27 örnek, kanıtlı optimum) ve Solomon VRPTW seti (56 örnek, saat
+aralıklı). Rakipler: geliş sırası, en yakın komşu, Clarke-Wright, küme önce-rota sonra, tabu
+arama ve ALNS (literatürde güçlü bir yöntem). Farklar eşleştirilmiş Wilcoxon testiyle sınanır;
+ablasyon (parçaları tek tek kapatma) ve Monte Carlo dayanıklılık (plan 1000 gürültülü günde
+yürütülür) deneyleri de vardır. Sayfa canlı koşu da yaptırır.
+
+Tam paketin sonuçları (3 tohum, 27.12.2026):
+
+- **CVRP:** RouteWise optimumdan ortalama %1,50, ALNS %1,25 uzakta; fark istatistiksel olarak
+  anlamlı değil. RouteWise diğer beş yöntemden anlamlı ölçüde iyi.
+- **VRPTW:** ALNS anlamlı ölçüde daha iyi: en iyi bilinen çözümden ortalama 0,6 fazla araç
+  kullanıyor, RouteWise 1,7. Sebep belli: RouteWise'da bütün bir rotayı söküp dağıtan adım yok.
+- **Ablasyon:** Katkının asıl kaynağı tavlama ve yık-yeniden kur; diğer parçalar bu örneklerde
+  ölçülebilir fark yaratmıyor.
+- **Dayanıklılık:** %30 güvenlik payı c101'de zamanında varışı %68'den %95'e çıkarıyor, araç
+  sayısı 10'dan 18'e çıkıyor.
+
+Paketi yeniden üretmek: `python -m app.lab.suite` (ayrıntı: [python/README.md](python/README.md)).
 
 ## Mimari
 
@@ -198,9 +231,9 @@ Excel ve PDF olarak indirilir. **Tez paketi (ZIP)** aynı veriyi tez raporuna ha
 ## Proje yapısı
 
 ```
-backend/      Spring Boot          (Faz 1a)
-python/       FastAPI              (Faz 1a)
-frontend/     React + Vite         (Faz 1a)
+backend/      Spring Boot          (veri, iş kuralları, JWT, raporlar)
+python/       FastAPI              (optimizasyon algoritmaları, laboratuvar)
+frontend/     React + Vite         (firma, kurye ve alıcı ekranları)
 infra/        Docker Compose + veri hattı
 docs/         mimari, yol planı, analiz dokümanları
 ```
@@ -211,7 +244,7 @@ docs/         mimari, yol planı, analiz dokümanları
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Sistem mimarisi — 16 bölüm, veri modeli dahil |
 | [docs/known-limitations.md](docs/known-limitations.md) | Bilinen eksikler ve gelecek çalışma |
-| [docs/demo-scenario.md](docs/demo-scenario.md) | Sunum için demo senaryosu ve demo günü verisi (`infra/demo/demo-day.sql`) |
+| [docs/demo-scenario.md](docs/demo-scenario.md) | Sunum için demo senaryosu. Backend her açılışta, o gün yoksa her şubeye 10 sabit sipariş yazar (`DEMO_ORDERS`); ek demo günü verisi `infra/demo/demo-day.sql` |
 | [docs/roadmap.md](docs/roadmap.md) | Geliştirme yol planı — 8 faz, 14–18 hafta |
 | [docs/api-contract.md](docs/api-contract.md) | API sözleşmesi — uçlar, hata kodları, yetki matrisi |
 | [docs/RouteWise-Ekran-Wireframe.pdf](docs/RouteWise-Ekran-Wireframe.pdf) | 19 ekranlık arayüz wireframe |

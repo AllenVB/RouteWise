@@ -69,6 +69,23 @@ public class OrderService {
 
     @Transactional
     public Shipment create(OrderRequest req, Long companyUserId) {
+        ValidationResult check = checked(req);
+        // Kargo, fiyat/performans olarak en uygun ve yeri olan depoda bekler, oradan dağıtılır.
+        // Yazmadan önce seçilir: depolar doluysa hiçbir kayıt oluşmasın.
+        Depot depot = depots.choose(check.snappedNodeId(), req.weightKg(), req.deliveryDate());
+        return place(req, companyUserId, check, depot);
+    }
+
+    /**
+     * Same as {@link #create}, but into the given depot instead of the cheapest one: the
+     * local demo seeds a fixed set of orders per depot. Address checks are the same.
+     */
+    @Transactional
+    public Shipment createAt(OrderRequest req, Long companyUserId, Depot depot) {
+        return place(req, companyUserId, checked(req), depot);
+    }
+
+    private ValidationResult checked(OrderRequest req) {
         if (req.deliveryDate().isBefore(LocalDate.now(clock))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Teslim günü geçmiş bir gün olamaz.");
         }
@@ -77,10 +94,11 @@ public class OrderService {
         // Sokak adı adres metni için de kullanılır; create() kontrolü yeniden yapar.
         ValidationResult check = addresses.validate(loc.lat(), loc.lon(), null);
         AddressService.requireAcceptable(check);
-        // Kargo, fiyat/performans olarak en uygun ve yeri olan depoda bekler, oradan dağıtılır.
-        // Yazmadan önce seçilir: depolar doluysa hiçbir kayıt oluşmasın.
-        Depot depot = depots.choose(check.snappedNodeId(), req.weightKg(), req.deliveryDate());
+        return check;
+    }
 
+    private Shipment place(OrderRequest req, Long companyUserId, ValidationResult check, Depot depot) {
+        var loc = req.location();
         Long recipientId = recipientFor(req.customerName().trim(), blankToNull(req.phone()));
         Address address = addresses.create(recipientId,
                 new CreateAddressRequest(addressText(check.reverseGeocoded(), blankToNull(req.addressNote())),

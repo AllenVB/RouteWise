@@ -3,6 +3,7 @@ package com.routewise.shipment;
 import java.math.BigDecimal;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,6 +49,17 @@ public interface ShipmentRepository
             ORDER BY s.createdAt ASC, s.id ASC
             """)
     List<Shipment> findPlannableOn(@Param("date") LocalDate date);
+
+    /**
+     * Shipments due on {@code date} whose recipient has one of {@code phones}: whether the
+     * local demo already added its fixed orders for that day.
+     */
+    @Query("""
+            SELECT COUNT(s) FROM Shipment s, Recipient r, User u
+            WHERE r.id = s.recipientId AND u.id = r.userId
+              AND s.deliveryDate = :date AND u.phone IN :phones
+            """)
+    long countDueOnForPhones(@Param("date") LocalDate date, @Param("phones") Collection<String> phones);
 
     /**
      * {@link #findPlannableOn} for one depot. Shipments without a depot (older records)

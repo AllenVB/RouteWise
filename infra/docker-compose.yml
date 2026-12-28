@@ -46,6 +46,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       # Yerel demo: giriş ekranı yerine doğrudan firma hesabı. Gerçek kurulumda false.
       DEMO_LOGIN: ${DEMO_LOGIN:-true}
+      # Yerel demo: açılışta her depoya bugünün 10 sabit siparişi (o gün yoksa). Gerçek kurulumda false.
+      DEMO_ORDERS: ${DEMO_ORDERS:-true}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
       interval: 10s

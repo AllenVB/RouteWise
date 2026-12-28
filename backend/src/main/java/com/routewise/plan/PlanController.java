@@ -111,6 +111,18 @@ public class PlanController {
         return new GoalPolicy(goalPolicy.economyBelow(), goalPolicy.fastAbove());
     }
 
+    @GetMapping("/{id}/freshness")
+    @Operation(summary = "Siparişler değişti mi",
+            description = """
+                    Uygulanan koşudan bu yana günün bu depodaki planlanabilir siparişleri değişti mi:
+                    eklenen (`added`) ve artık bu planda olmayan (aktarılan, silinen, ertelenen;
+                    `removed`) sipariş sayısı. Sevk edilmiş planda, koşusu olmayan planda ve girdisi
+                    kaydedilmemiş eski koşularda `changed` false döner.
+                    """)
+    public OptimizationService.Freshness freshness(@PathVariable Long id) {
+        return optimization.freshness(id);
+    }
+
     @GetMapping("/{id}/runs")
     @Operation(summary = "Plana ait koşular", description = "Yeniden eskiye.")
     public List<RunSummary> runs(@PathVariable Long id) {

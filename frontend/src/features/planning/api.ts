@@ -19,6 +19,21 @@ const runSummarySchema = z.object({
 });
 export type RunSummary = z.infer<typeof runSummarySchema>;
 
+const freshnessSchema = z.object({ changed: z.boolean(), added: z.number(), removed: z.number() });
+export type Freshness = z.infer<typeof freshnessSchema>;
+
+/**
+ * Uygulanan koşudan bu yana günün siparişleri değişti mi (eklenen, aktarılan). `ordersVersion`
+ * sipariş listesi her yenilendiğinde değişir: sipariş girilince ya da aktarılınca yeniden sorulur.
+ */
+export function usePlanFreshness(planId: number | undefined, ordersVersion: number) {
+  return useQuery({
+    queryKey: ['plan', planId, 'freshness', ordersVersion],
+    queryFn: () => api(`/plans/${planId}/freshness`, { schema: freshnessSchema }),
+    enabled: planId !== undefined,
+  });
+}
+
 /** Planın tüm koşuları, yeniden eskiye. */
 export function usePlanRuns(planId: number | undefined) {
   return useQuery({
