@@ -131,6 +131,20 @@ describe('LabPage', () => {
     expect(exact[2]).toHaveTextContent('510 ms');
   });
 
+  it('should open with a plain-language summary computed from the results', async () => {
+    server.use(http.get('/api/v1/lab/results', () => HttpResponse.json(results)));
+    renderAt('/firma/laboratuvar', <LabPage />);
+
+    const box = await screen.findByRole('region', { name: 'Kısaca sonuç' });
+    const items = within(box).getAllByRole('listitem').map((li) => li.textContent);
+    expect(items[0]).toBe('Kapasiteli problemde (CVRP, 2 örnek) RouteWise optimumdan ortalama %0,25, ALNS %0,65 uzakta; '
+      + 'aradaki fark istatistiksel olarak anlamlı değil.');
+    expect(items[1]).toBe('RouteWise, ALNS dışındaki 1 yöntemin hepsinden anlamlı ölçüde iyi.');
+    expect(items[2]).toBe('Ablasyon (parça çıkarma deneyi): katkının asıl kaynağı tavlama.');
+    expect(items[3]).toBe('Held-Karp 18 durağın kesin optimumunu 510 ms içinde buluyor; tüm sıraları denemek (DFS) 10 durakta bile 1,4 sn sürüyor.');
+    expect(items).toHaveLength(4);
+  });
+
   it('should run one instance live and draw its routes', async () => {
     server.use(http.get('/api/v1/lab/results', () => HttpResponse.json(results)));
     let sent: unknown;

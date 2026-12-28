@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/apiClient';
 import { useLabResults } from './api';
+import { LabHeadline } from './LabHeadline';
 import { LabResults } from './LabResults';
 import { LiveRobustness, LiveRun } from './LabLive';
 
@@ -80,6 +81,7 @@ export function LabPage() {
       </div>
 
       <div className="stack">
+        <LabHeadline />
         <section className="card stack" aria-label="Teknikler">
           <h2>Eklenen teknikler</h2>
           <div className="table-wrap">
