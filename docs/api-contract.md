@@ -129,6 +129,7 @@ yeniden doğrulanır**. İstemciye güvenilmez.
 | POST | `/plans` | F6 | `{date}` ile plan aç |
 | POST | `/plans/{id}/optimize` | F6 | RouteWise + naive baseline koşar → `runId` |
 | GET | `/plans/{id}/runs` | F6 | Plana ait koşular |
+| GET | `/plans/{id}/freshness` | F6 | Uygulanan koşudan sonra siparişler değişti mi: `{changed, added, removed}`. Sevk edilmiş planda, koşusuz planda ve girdisi kaydedilmemiş eski koşuda `changed=false` |
 | GET | `/runs/{id}` | F6 | Koşu metrikleri + rotalar |
 | POST | `/plans/{id}/dispatch` | F6 | Uygulanan koşuyu kuryelere sevk et |
 | GET | `/routes/{id}` | F7 | Rota detayı: duraklar, ETA, yük, maliyet |

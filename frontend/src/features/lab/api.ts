@@ -46,6 +46,8 @@ const summarySchema = z.object({
   atBks: z.number(),
   best: z.number(),
   meanVehicles: z.number().nullable(),
+  // Ortalama araç farkı (çözüm − en iyi bilinen); eski sonuç dosyalarında yok.
+  meanExtraVehicles: z.number().nullable().optional(),
   medianTimeMs: z.number().nullable(),
 });
 export type LabSummary = z.infer<typeof summarySchema>;

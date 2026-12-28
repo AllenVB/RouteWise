@@ -18,7 +18,10 @@ import {
 import { optimizeResponseSchema, planSchema, type Algorithm, type OptimizeResponse, type RunDetail } from '../../types/api';
 import { useDayOrders } from '../orders/api';
 import { depotOf, useDepots, type Depot } from '../depots/api';
-import { planKey, useGoalPolicy, usePlanForDate, usePlanRuns, useRunDetail, type GoalPolicy, type RunSummary } from '../planning/api';
+import {
+  planKey, useGoalPolicy, usePlanForDate, usePlanFreshness, usePlanRuns, useRunDetail, type Freshness, type GoalPolicy,
+  type RunSummary,
+} from '../planning/api';
 
 /** Tabloda ve haritada gösterilen adlar; "rastgele" başlangıç rotası siparişlerin geliş sırasıdır. */
 export const strategyLabel: Record<string, string> = {
@@ -99,7 +102,10 @@ export function RoutePage() {
           schema: optimizeResponseSchema,
         });
       }
-      await qc.invalidateQueries({ queryKey: ['plan', p.id, 'runs'] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['plan', p.id, 'runs'] }),
+        qc.invalidateQueries({ queryKey: ['plan', p.id, 'freshness'] }),
+      ]);
       return last;
     },
   });
@@ -113,6 +119,14 @@ export function RoutePage() {
   const orderCount = orders.data?.length ?? 0;
   const built = all.length > 0;
   const excluded = run.data?.excluded ?? [];
+  // Rota kurulduktan sonra sipariş girildi ya da başka depoya aktarıldıysa harita eskidir.
+  const freshness = usePlanFreshness(built && !locked ? plan.data?.id : undefined, dayOrders.dataUpdatedAt);
+  const optimized = applied?.algorithm === 'ROUTEWISE';
+  // Siparişler değiştiyse başlangıç rotası da yeniden kurulur: RouteWise eski bir geliş
+  // sırasıyla (başka sipariş kümesiyle) kıyaslanmasın.
+  const stale = freshness.data?.changed === true;
+  const optimize = () => run.mutate(stale ? ['NAIVE', ...COMPARED] : COMPARED);
+  const rebuild = () => (optimized ? optimize() : run.mutate(['NAIVE']));
 
   function choose(next: { gun?: string; depo?: number }) {
     const gun = next.gun ?? date;
@@ -164,15 +178,19 @@ export function RoutePage() {
                 <Strategy goal={run.data?.goal ?? expectedGoal(orderCount, policy.data)} policy={policy.data} />
               )}
               <button type="button" className={built ? 'primary' : ''} disabled={run.isPending || !built}
-                onClick={() => run.mutate(COMPARED)}>
+                onClick={optimize}>
                 2. Optimize et
               </button>
               {run.isPending && <span className="muted" role="status">Hesaplanıyor…</span>}
+              {freshness.data && stale && !run.isPending && (
+                <Stale freshness={freshness.data} optimized={optimized} onRebuild={rebuild} />
+              )}
               {orderCount === 0 && !orders.isPending && (
                 <p className="muted">Bu gün bu depoya yönlendirilmiş sipariş yok. Siparişler, girilirken en uygun depoya otomatik yönlendirilir.</p>
               )}
             </div>
           )}
+          {optimized && naive && <Verdicts rw={applied} base={naive} />}
           {run.error instanceof ApiError && <div role="alert" className="alert danger">{run.error.message}</div>}
 
           {applied && <Headline shown={applied} naive={naive} />}
@@ -196,6 +214,91 @@ export function RoutePage() {
 
       {compared && <Comparison rows={compared} />}
     </>
+  );
+}
+
+/** Rota kurulduktan sonra siparişler değişti: harita eski; son adım yeniden koşulur. */
+function Stale({ freshness, optimized, onRebuild }: { freshness: Freshness; optimized: boolean; onRebuild: () => void }) {
+  const parts = [
+    freshness.added > 0 ? `${freshness.added} yeni sipariş eklendi` : null,
+    freshness.removed > 0 ? `${freshness.removed} sipariş bu depodan çıktı (aktarıldı, silindi ya da ertelendi)` : null,
+  ].filter((p): p is string => p !== null);
+  return (
+    <div className="alert warn" role="status" aria-label="Siparişler değişti">
+      <b>Rota oluşturulduktan sonra siparişler değişti:</b> {parts.join('; ')}. Haritadaki rota eski siparişlere göre.
+      <div className="row-action">
+        <button type="button" className="primary" onClick={onRebuild}>
+          {optimized ? 'Rotayı güncelle ve yeniden optimize et' : 'Rotayı güncelle'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export type Verdict = 'better' | 'worse' | 'same';
+export interface VerdictItem { label: string; verdict: Verdict; text: string }
+
+/** Bir ölçü: küçüğü iyidir; `eps` altındaki fark "aynı" sayılır. */
+interface Measure {
+  label: string;
+  value: (r: RunSummary) => number | null | undefined;
+  eps: number;
+  format: (v: number) => string;
+  less: string;
+  more: string;
+  /** Yüzde de yazılsın mı (araç sayısında anlamsız). */
+  pct: boolean;
+}
+
+const MEASURES: Measure[] = [
+  { label: 'Maliyet', value: (r) => r.totalCostTry, eps: 0.5, format: formatTry, less: 'daha az', more: 'daha fazla', pct: true },
+  { label: 'Mesafe', value: (r) => r.totalDistanceM, eps: 10, format: formatKm, less: 'daha kısa', more: 'daha uzun', pct: true },
+  { label: 'Toplam süre', value: (r) => r.totalDurationS, eps: 30, format: formatDuration, less: 'daha kısa', more: 'daha uzun', pct: true },
+  { label: 'Günün bitişi', value: (r) => r.makespanS, eps: 30, format: formatDuration, less: 'daha erken', more: 'daha geç', pct: false },
+  { label: 'Araç sayısı', value: (r) => r.vehicleCount, eps: 0, format: (v) => `${formatNumber(v)} araç`, less: 'daha az', more: 'daha fazla', pct: false },
+  { label: 'CO₂', value: (r) => r.totalCo2Kg, eps: 0.05, format: formatKg, less: 'daha az', more: 'daha fazla', pct: true },
+];
+
+/**
+ * RouteWise'ın başlangıç rotasına (geliş sırası) göre her ölçüdeki farkı: iyiyse avantaj,
+ * kötüyse dezavantaj, eşikten küçükse aynı. Değeri olmayan ölçü atlanır.
+ */
+export function verdicts(rw: RunSummary, base: RunSummary): VerdictItem[] {
+  const out: VerdictItem[] = [];
+  for (const m of MEASURES) {
+    const a = m.value(base);
+    const b = m.value(rw);
+    if (a == null || b == null) continue;
+    const gain = a - b;
+    if (Math.abs(gain) <= m.eps) {
+      out.push({ label: m.label, verdict: 'same', text: `aynı (${m.format(b)})` });
+      continue;
+    }
+    const share = m.pct && a > 0 ? ` (%${formatNumber(Math.round((1000 * Math.abs(gain)) / a) / 10)})` : '';
+    out.push(gain > 0
+      ? { label: m.label, verdict: 'better', text: `${m.format(gain)} ${m.less}${share}` }
+      : { label: m.label, verdict: 'worse', text: `${m.format(-gain)} ${m.more}${share}` });
+  }
+  const rank: Record<Verdict, number> = { better: 0, worse: 1, same: 2 };
+  return out.sort((x, y) => rank[x.verdict] - rank[y.verdict]);
+}
+
+/** "Optimize et"in hemen altında: RouteWise neyi kazandırdı (yeşil), neyden verdi (kırmızı). */
+function Verdicts({ rw, base }: { rw: RunSummary; base: RunSummary }) {
+  const items = verdicts(rw, base);
+  if (items.length === 0) return null;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="muted">RouteWise, başlangıç rotasına (geliş sırası) göre:</span>
+      <ul className="verdicts" aria-label="RouteWise başlangıç rotasına göre">
+        {items.map((i) => (
+          <li key={i.label} className={`verdict ${i.verdict}`}>
+            <b>{i.verdict === 'better' ? '✓ ' : i.verdict === 'worse' ? '✗ ' : ''}{i.label}</b>
+            {i.text}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

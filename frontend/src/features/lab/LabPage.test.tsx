@@ -36,7 +36,7 @@ const results = {
       { instance: 'A-n33-k5', group: 'A', customers: 32, bksDistance: 661, bksVehicles: 5, bksOptimal: true,
         results: { SAVINGS: { feasible: false, error: 'x' }, ALNS: cell(1.3), ROUTEWISE: cell(0.5) } },
     ],
-    summary: { SAVINGS: summary(6.12, 0), ALNS: summary(0.65, 1), ROUTEWISE: summary(0.25, 2) },
+    summary: { SAVINGS: summary(6.12, 0), ALNS: summary(0.65, 1), ROUTEWISE: summary(0.25, 2, { meanExtraVehicles: 1.5 }) },
     tests: [paired('ROUTEWISE', 'SAVINGS', true, 0.00001), paired('ALNS', 'ROUTEWISE', false, 0.43)],
     alnsWeights: { random: 1.1, worst: 2.5, related: 1.4, route: 0.6, greedy: 1.9, regret2: 2.2 },
   },
@@ -106,6 +106,8 @@ describe('LabPage', () => {
     expect(cvrp).toHaveLength(3);
     expect(cvrp[2]).toHaveTextContent('RouteWise2 / 2%0,25%0,2522');
     expect(cvrp[2]).toHaveClass('selected');
+    expect(cvrp[2]).toHaveTextContent('5,51,5');
+    expect(cvrp[0]).toHaveTextContent('5,5—');
     const tests = within(screen.getByRole('table', { name: 'CVRP anlamlılık' })).getAllByRole('row').slice(1);
     expect(tests[0]).toHaveTextContent('< 0,0001');
     expect(tests[0]).toHaveTextContent('anlamlı ölçüde daha iyi');
@@ -117,7 +119,7 @@ describe('LabPage', () => {
 
     expect(screen.queryByRole('region', { name: 'VRPTW sonuçları' })).not.toBeInTheDocument();
     expect(within(screen.getByRole('table', { name: 'Ablasyon özet' })).getAllByRole('row')[2]).toHaveTextContent('Tavlama yok');
-    expect(screen.getByRole('table', { name: 'Filo karşılaştırması' })).toHaveTextContent('RouteWise%0,25%4,80');
+    expect(screen.getByRole('table', { name: 'Filo karşılaştırması' })).toHaveTextContent('RouteWise%0,25%4,802,5 sn2,5 sn');
     const windows = within(screen.getByRole('table', { name: 'Aralık modelleri' })).getAllByRole('row');
     expect(windows[2]).toHaveTextContent('r101esnek151.4902360 dk');
     const robust = within(screen.getByRole('table', { name: 'Dayanıklılık sonuçları' })).getAllByRole('row');
@@ -127,6 +129,20 @@ describe('LabPage', () => {
     expect(exact[1]).toHaveTextContent('1,4 sn');
     expect(exact[2]).toHaveTextContent('koşmaz (10 üstü)');
     expect(exact[2]).toHaveTextContent('510 ms');
+  });
+
+  it('should open with a plain-language summary computed from the results', async () => {
+    server.use(http.get('/api/v1/lab/results', () => HttpResponse.json(results)));
+    renderAt('/firma/laboratuvar', <LabPage />);
+
+    const box = await screen.findByRole('region', { name: 'Kısaca sonuç' });
+    const items = within(box).getAllByRole('listitem').map((li) => li.textContent);
+    expect(items[0]).toBe('Kapasiteli problemde (CVRP, 2 örnek) RouteWise optimumdan ortalama %0,25, ALNS %0,65 uzakta; '
+      + 'aradaki fark istatistiksel olarak anlamlı değil.');
+    expect(items[1]).toBe('RouteWise, ALNS dışındaki 1 yöntemin hepsinden anlamlı ölçüde iyi.');
+    expect(items[2]).toBe('Ablasyon (parça çıkarma deneyi): katkının asıl kaynağı tavlama.');
+    expect(items[3]).toBe('Held-Karp 18 durağın kesin optimumunu 510 ms içinde buluyor; tüm sıraları denemek (DFS) 10 durakta bile 1,4 sn sürüyor.');
+    expect(items).toHaveLength(4);
   });
 
   it('should run one instance live and draw its routes', async () => {

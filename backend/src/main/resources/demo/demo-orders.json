@@ -1,0 +1,37 @@
+{
+  "_comment": "Yerel demo: her açılışta, o gün için yoksa her depoya bu 10 sipariş eklenir (routewise.demo-orders.enabled). Noktalar Bandırma yol grafının isimli yol düğümleridir; depoya 400–1700 m. Telefonlar sabittir: aynı müşteri her gün aynı kayda yazılır.",
+  "orders": [
+    { "depot": "Merkez Depo", "customer": "Ayşe Yılmaz",     "phone": "05551000101", "weightKg": 4.5,  "lat": 40.350453, "lon": 27.989504, "note": "No: 12" },
+    { "depot": "Merkez Depo", "customer": "Mehmet Kaya",     "phone": "05551000102", "weightKg": 12,   "lat": 40.350930, "lon": 27.970634, "note": "No: 5",  "window": "09:00-12:00" },
+    { "depot": "Merkez Depo", "customer": "Zeynep Demir",    "phone": "05551000103", "weightKg": 2,    "lat": 40.351022, "lon": 27.966344, "note": "No: 33" },
+    { "depot": "Merkez Depo", "customer": "Mustafa Çelik",   "phone": "05551000104", "weightKg": 25,   "lat": 40.353803, "lon": 27.991399, "note": "No: 8" },
+    { "depot": "Merkez Depo", "customer": "Elif Şahin",      "phone": "05551000105", "weightKg": 7.5,  "lat": 40.351097, "lon": 27.968638, "note": "No: 21", "window": "12:00-15:00" },
+    { "depot": "Merkez Depo", "customer": "Ahmet Yıldız",    "phone": "05551000106", "weightKg": 15,   "lat": 40.355471, "lon": 27.983073, "note": "No: 3" },
+    { "depot": "Merkez Depo", "customer": "Fatma Aydın",     "phone": "05551000107", "weightKg": 3,    "lat": 40.354913, "lon": 27.979886, "note": "No: 17" },
+    { "depot": "Merkez Depo", "customer": "Ali Öztürk",      "phone": "05551000108", "weightKg": 9,    "lat": 40.344185, "lon": 27.984486, "note": "No: 40", "window": "15:00-18:00" },
+    { "depot": "Merkez Depo", "customer": "Emine Arslan",    "phone": "05551000109", "weightKg": 18,   "lat": 40.351495, "lon": 27.990745, "note": "No: 6" },
+    { "depot": "Merkez Depo", "customer": "Hüseyin Doğan",   "phone": "05551000110", "weightKg": 5,    "lat": 40.350748, "lon": 27.980973, "note": "No: 14" },
+
+    { "depot": "Batı Depo",   "customer": "Hatice Kılıç",    "phone": "05551000201", "weightKg": 6,    "lat": 40.339596, "lon": 27.959854, "note": "No: 9" },
+    { "depot": "Batı Depo",   "customer": "İbrahim Aslan",   "phone": "05551000202", "weightKg": 22,   "lat": 40.355493, "lon": 27.943983, "note": "No: 2",  "window": "09:00-12:00" },
+    { "depot": "Batı Depo",   "customer": "Merve Çetin",     "phone": "05551000203", "weightKg": 3.5,  "lat": 40.346417, "lon": 27.930837, "note": "No: 27" },
+    { "depot": "Batı Depo",   "customer": "Hasan Kara",      "phone": "05551000204", "weightKg": 11,   "lat": 40.355694, "lon": 27.945286, "note": "No: 15" },
+    { "depot": "Batı Depo",   "customer": "Esra Koç",        "phone": "05551000205", "weightKg": 8,    "lat": 40.341051, "lon": 27.926386, "note": "No: 4",  "window": "12:00-15:00" },
+    { "depot": "Batı Depo",   "customer": "Murat Kurt",      "phone": "05551000206", "weightKg": 14,   "lat": 40.348456, "lon": 27.957309, "note": "No: 31" },
+    { "depot": "Batı Depo",   "customer": "Sevgi Özdemir",   "phone": "05551000207", "weightKg": 2.5,  "lat": 40.351338, "lon": 27.937775, "note": "No: 11" },
+    { "depot": "Batı Depo",   "customer": "Osman Şimşek",    "phone": "05551000208", "weightKg": 19,   "lat": 40.342132, "lon": 27.932871, "note": "No: 48", "window": "15:00-18:00" },
+    { "depot": "Batı Depo",   "customer": "Gamze Polat",     "phone": "05551000209", "weightKg": 5.5,  "lat": 40.343603, "lon": 27.947433, "note": "No: 7" },
+    { "depot": "Batı Depo",   "customer": "Yusuf Erdoğan",   "phone": "05551000210", "weightKg": 10,   "lat": 40.335567, "lon": 27.941115, "note": "No: 23" },
+
+    { "depot": "Doğu Depo",   "customer": "Kübra Güneş",     "phone": "05551000301", "weightKg": 7,    "lat": 40.345837, "lon": 27.988050, "note": "No: 16" },
+    { "depot": "Doğu Depo",   "customer": "Emre Aksoy",      "phone": "05551000302", "weightKg": 13,   "lat": 40.336965, "lon": 27.988283, "note": "No: 1",  "window": "09:00-12:00" },
+    { "depot": "Doğu Depo",   "customer": "Büşra Yurt",      "phone": "05551000303", "weightKg": 4,    "lat": 40.342739, "lon": 27.986406, "note": "No: 29" },
+    { "depot": "Doğu Depo",   "customer": "Burak Tekin",     "phone": "05551000304", "weightKg": 24,   "lat": 40.340417, "lon": 27.993462, "note": "No: 10" },
+    { "depot": "Doğu Depo",   "customer": "Selin Bulut",     "phone": "05551000305", "weightKg": 6.5,  "lat": 40.342597, "lon": 27.990288, "note": "No: 19", "window": "12:00-15:00" },
+    { "depot": "Doğu Depo",   "customer": "Kemal Yavuz",     "phone": "05551000306", "weightKg": 16,   "lat": 40.347496, "lon": 27.989046, "note": "No: 5" },
+    { "depot": "Doğu Depo",   "customer": "Derya Acar",      "phone": "05551000307", "weightKg": 3,    "lat": 40.345056, "lon": 28.010334, "note": "No: 38" },
+    { "depot": "Doğu Depo",   "customer": "Serkan Uçar",     "phone": "05551000308", "weightKg": 20,   "lat": 40.325216, "lon": 27.998891, "note": "No: 13", "window": "15:00-18:00" },
+    { "depot": "Doğu Depo",   "customer": "Nur Keskin",      "phone": "05551000309", "weightKg": 8.5,  "lat": 40.343273, "lon": 27.991495, "note": "No: 22" },
+    { "depot": "Doğu Depo",   "customer": "Cem Bayram",      "phone": "05551000310", "weightKg": 11,   "lat": 40.337784, "lon": 27.991687, "note": "No: 6" }
+  ]
+}

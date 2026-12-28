@@ -675,4 +675,90 @@ class OptimizationServiceTest {
                 .isEqualByComparingTo("13.7");
         assertThat(OptimizationService.savingsPct(BigDecimal.ZERO, BigDecimal.ZERO)).isNull();
     }
+
+    @Nested
+    @DisplayName("Siparişler değişti mi")
+    class Freshness {
+
+        private OptimizationRun appliedWith(Long... inputs) {
+            OptimizationRun run = new OptimizationRun(88L, Algorithm.ROUTEWISE, true, false,
+                    BigDecimal.TEN, 60, (short) 1, 5);
+            if (inputs.length > 0) {
+                run.withInputs(List.of(inputs));
+            }
+            return run;
+        }
+
+        @Test
+        @DisplayName("Koşu, doğrulanmamış olanlar dahil o anki bütün planlanabilir kargoları kaydeder")
+        void runsRecordEveryPlannableShipment() {
+            givenDay();
+            givenOptimizerReturns(solution("ROUTEWISE", 800, 2, 1), solution("NAIVE", 1000, 1, 2));
+
+            service.optimize(88L, null);
+
+            var saved = ArgumentCaptor.forClass(OptimizationRun.class);
+            verify(runs, times(2)).save(saved.capture());
+            assertThat(saved.getAllValues()).allSatisfy(run ->
+                    assertThat(run.inputs()).contains(java.util.Set.of(1L, 2L, 3L)));
+        }
+
+        @Test
+        @DisplayName("Eklenen ve aktarılan sipariş ayrı sayılır")
+        void countsAddedAndRemoved() {
+            when(runs.findByPlanIdAndAppliedTrue(88L)).thenReturn(Optional.of(appliedWith(1L, 2L, 3L)));
+            when(shipments.findPlannableOnAt(DAY, 1L, true)).thenReturn(List.of(
+                    shipment(1, 31, "2.50", 5), shipment(2, 32, "5.00", 10), shipment(4, 34, "1.00", 5),
+                    shipment(5, 35, "1.00", 5)));
+
+            OptimizationService.Freshness f = service.freshness(88L);
+
+            assertThat(f).isEqualTo(new OptimizationService.Freshness(true, 2, 1));
+        }
+
+        @Test
+        @DisplayName("Aynı siparişler, sırası farklı da olsa: değişmedi")
+        void sameOrdersAreUnchanged() {
+            when(runs.findByPlanIdAndAppliedTrue(88L)).thenReturn(Optional.of(appliedWith(3L, 1L, 2L)));
+            givenDay();
+
+            assertThat(service.freshness(88L)).isEqualTo(new OptimizationService.Freshness(false, 0, 0));
+        }
+
+        @Test
+        @DisplayName("Koşu yoksa, girdisi kaydedilmemiş eski koşuda ve sevk edilmiş planda uyarı çıkmaz")
+        void silentWhenUnknownOrDispatched() {
+            givenDay();
+            OptimizationService.Freshness none = new OptimizationService.Freshness(false, 0, 0);
+
+            when(runs.findByPlanIdAndAppliedTrue(88L)).thenReturn(Optional.empty());
+            assertThat(service.freshness(88L)).isEqualTo(none);
+
+            when(runs.findByPlanIdAndAppliedTrue(88L)).thenReturn(Optional.of(appliedWith()));
+            assertThat(service.freshness(88L)).isEqualTo(none);
+
+            when(runs.findByPlanIdAndAppliedTrue(88L)).thenReturn(Optional.of(appliedWith(1L)));
+            plan.markDispatched();
+            assertThat(service.freshness(88L)).isEqualTo(none);
+        }
+
+        @Test
+        @DisplayName("Boş girdi listesi de bilinen bir girdidir: her yeni sipariş eklenmiş sayılır")
+        void emptyInputsAreKnown() {
+            OptimizationRun run = appliedWith();
+            run.withInputs(List.of());
+            when(runs.findByPlanIdAndAppliedTrue(88L)).thenReturn(Optional.of(run));
+            givenDay();
+
+            assertThat(service.freshness(88L)).isEqualTo(new OptimizationService.Freshness(true, 3, 0));
+        }
+
+        @Test
+        @DisplayName("Olmayan plan 404")
+        void unknownPlan() {
+            when(plans.findById(99L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.freshness(99L)).isInstanceOf(ApiException.class);
+        }
+    }
 }

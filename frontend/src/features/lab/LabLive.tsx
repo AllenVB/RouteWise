@@ -78,7 +78,7 @@ export function LiveRun() {
       <h2>Canlı koşu</h2>
       <p className="muted">
         Bir örnek ve yöntem seç; hızlı bütçeyle (tam deneyin yaklaşık dörtte biri) şimdi koşar. Rastgele yöntemlerde
-        (tabu, ALNS, RouteWise) tohum değişince sonuç da değişir.
+        (tabu, ALNS, RouteWise) tohum (rastgeleliğin başlangıç sayısı) değişince sonuç da değişir.
       </p>
       {instances.isError && <div className="alert danger">Örnek listesi alınamadı.</div>}
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -151,7 +151,7 @@ export function LiveRobustness() {
   return (
     <section className="card stack" aria-label="Canlı dayanıklılık">
       <h2>Canlı dayanıklılık denemesi</h2>
-      <p className="muted">RouteWise planı seçilen tamponla kurulur, sonra 1000 gürültülü günde yürütülür.</p>
+      <p className="muted">RouteWise planı seçilen tamponla (güvenlik payı) kurulur, sonra 1000 gürültülü günde yürütülür.</p>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <InstanceSelect instances={instances.data ?? []} value={instance} onChange={(n) => { setInstance(n); run.reset(); }} />
         <label>

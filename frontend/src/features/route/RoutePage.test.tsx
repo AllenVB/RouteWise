@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderAt, signedInAs } from '../../test/render';
 import { apiError, server } from '../../test/server';
-import { RoutePage } from './RoutePage';
+import { RoutePage, verdicts } from './RoutePage';
 
 const DAY = '2026-12-10';
 const plan = { id: 3, date: DAY, status: 'TASLAK', createdAt: '2026-12-09T07:00:00Z' };
@@ -60,8 +60,11 @@ describe('RoutePage', () => {
   /** Sunucudaki koşular, yeniden eskiye; son optimize edilen uygulanır. */
   let saved: object[];
   let bodies: object[];
+  /** Sunucunun "siparişler değişti mi" cevabı. */
+  let freshness: { changed: boolean; added: number; removed: number };
 
   beforeEach(() => {
+    freshness = { changed: false, added: 0, removed: 0 };
     signedInAs('COMPANY');
     asked = [];
     opened = false;
@@ -75,6 +78,7 @@ describe('RoutePage', () => {
         : HttpResponse.json(apiError('NOT_FOUND', 'Bu günün planı bulunamadı.'), { status: 404 }))),
       http.post('/api/v1/plans', () => { opened = true; return HttpResponse.json(plan, { status: 201 }); }),
       http.get('/api/v1/plans/3/runs', () => HttpResponse.json(saved)),
+      http.get('/api/v1/plans/3/freshness', () => HttpResponse.json(freshness)),
       http.post('/api/v1/plans/3/optimize', async ({ request }) => {
         const body = (await request.json()) as { algorithm: string };
         bodies.push(body);
@@ -95,6 +99,7 @@ describe('RoutePage', () => {
 
     expect(await screen.findByText(/2 sipariş/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2. Optimize et' })).toBeDisabled();
+    expect(screen.queryByRole('list', { name: 'RouteWise başlangıç rotasına göre' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '1. Rota oluştur' }));
     expect(await screen.findByText('Rastgele rota (geliş sırası)')).toBeInTheDocument();
@@ -119,6 +124,113 @@ describe('RoutePage', () => {
     expect(screen.getByLabelText('Durak sırası')).toHaveTextContent('Adres 1Adres 2');
     // Hedef yalnızca RouteWise'a gider; sunucu günün kargo sayısına göre seçer.
     expect(bodies.slice(1)).toEqual([{ algorithm: 'GREEDY_NN' }, { algorithm: 'SAVINGS' }, { algorithm: 'ROUTEWISE', goal: 'AUTO' }]);
+    // Optimize et'in hemen altında: başlangıç rotasına göre kazanılan ölçüler yeşil.
+    const boxes = within(screen.getByRole('list', { name: 'RouteWise başlangıç rotasına göre' })).getAllByRole('listitem');
+    expect(boxes[0]).toHaveClass('better');
+    expect(boxes[0]).toHaveTextContent('Maliyet');
+    expect(boxes[0]).toHaveTextContent('daha az (%30)');
+  });
+
+  describe('advantage boxes', () => {
+    it('should put gains in green, losses in red and ties in grey, gains first', async () => {
+      opened = true;
+      // RouteWise bir araç fazla kullanıp maliyet, mesafe ve süre kazanıyor; bitiş ve yakıt (CO₂) aynı.
+      saved = [{ ...summary(RESULTS.ROUTEWISE!, true), vehicleCount: 2, makespanS: 3000 },
+        { ...summary(RESULTS.NAIVE!, false), makespanS: 3000 }];
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      const boxes = within(await screen.findByRole('list', { name: 'RouteWise başlangıç rotasına göre' })).getAllByRole('listitem');
+
+      expect(boxes.map((b) => b.className.replace('verdict ', ''))).toEqual(['better', 'better', 'better', 'worse', 'same', 'same']);
+      expect(boxes.map((b) => b.querySelector('b')?.textContent)).toEqual(
+        ['✓ Maliyet', '✓ Mesafe', '✓ Toplam süre', '✗ Araç sayısı', 'Günün bitişi', 'CO₂']);
+      expect(boxes[1]).toHaveTextContent('15,0 km daha kısa (%37,5)');
+      expect(boxes[2]).toHaveTextContent('30 dk daha kısa (%25)');
+      expect(boxes[3]).toHaveTextContent('1 araç daha fazla');
+      expect(boxes[4]).toHaveTextContent('aynı (50 dk)');
+    });
+
+    it('should not show the boxes before optimizing', async () => {
+      opened = true;
+      saved = [summary(RESULTS.NAIVE!, true)];
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      expect(await screen.findByText('Rastgele rota (geliş sırası)')).toBeInTheDocument();
+      expect(screen.queryByRole('list', { name: 'RouteWise başlangıç rotasına göre' })).not.toBeInTheDocument();
+    });
+
+    it('should skip a measure either run lacks and treat a difference under the threshold as a tie', () => {
+      const base = { ...summary(RESULTS.NAIVE!, false), algorithm: 'NAIVE' as const, totalCostTry: null, totalCo2Kg: 5 };
+      const rw = { ...summary(RESULTS.ROUTEWISE!, true), algorithm: 'ROUTEWISE' as const, totalDistanceM: 39995, totalCo2Kg: 5.2 };
+
+      const out = verdicts(rw, base);
+
+      expect(out.map((v) => v.label)).toEqual(['Toplam süre', 'CO₂', 'Mesafe', 'Araç sayısı']);
+      expect(out.map((v) => v.verdict)).toEqual(['better', 'worse', 'same', 'same']);
+      expect(out[1]!.text).toBe('0,2 kg daha fazla (%4)');
+    });
+  });
+
+  describe('orders changed after the route was built', () => {
+    it('should warn and re-optimize on request when orders were added or transferred away', async () => {
+      const user = userEvent.setup();
+      opened = true;
+      saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => summary(RESULTS[a]!, i === 0));
+      freshness = { changed: true, added: 2, removed: 1 };
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      const banner = await screen.findByRole('status', { name: 'Siparişler değişti' });
+      expect(banner).toHaveTextContent('2 yeni sipariş eklendi; 1 sipariş bu depodan çıktı');
+      freshness = { changed: false, added: 0, removed: 0 };
+      await user.click(within(banner).getByRole('button', { name: 'Rotayı güncelle ve yeniden optimize et' }));
+
+      // Başlangıç rotası da yeni siparişlerle kurulur: kutular aynı kümeyi kıyaslar.
+      await expect.poll(() => asked).toEqual(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE']);
+      await expect.poll(() => screen.queryByRole('status', { name: 'Siparişler değişti' })).toBeNull();
+    });
+
+    it('should rebuild the starting route too when optimize is pressed after a change', async () => {
+      const user = userEvent.setup();
+      opened = true;
+      saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => summary(RESULTS[a]!, i === 0));
+      freshness = { changed: true, added: 1, removed: 0 };
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      await screen.findByRole('status', { name: 'Siparişler değişti' });
+      await user.click(screen.getByRole('button', { name: '2. Optimize et' }));
+
+      await expect.poll(() => asked).toEqual(['NAIVE', 'GREEDY_NN', 'SAVINGS', 'ROUTEWISE']);
+    });
+
+    it('should rebuild only the starting route when the day was not optimized yet', async () => {
+      const user = userEvent.setup();
+      opened = true;
+      saved = [summary(RESULTS.NAIVE!, true)];
+      freshness = { changed: true, added: 1, removed: 0 };
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      const banner = await screen.findByRole('status', { name: 'Siparişler değişti' });
+      expect(banner).toHaveTextContent('1 yeni sipariş eklendi.');
+      await user.click(within(banner).getByRole('button', { name: 'Rotayı güncelle' }));
+
+      await expect.poll(() => asked).toEqual(['NAIVE']);
+    });
+
+    it('should not ask about a dispatched day', async () => {
+      opened = true;
+      saved = [summary(RESULTS.ROUTEWISE!, true)];
+      freshness = { changed: true, added: 1, removed: 0 };
+      let askedFreshness = false;
+      server.use(
+        http.get('/api/v1/plans', () => HttpResponse.json({ ...plan, status: 'SEVK_EDILDI' })),
+        http.get('/api/v1/plans/3/freshness', () => { askedFreshness = true; return HttpResponse.json(freshness); }),
+      );
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      expect(await screen.findByText(/kuryelere gönderildi/)).toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: 'Siparişler değişti' })).not.toBeInTheDocument();
+      expect(askedFreshness).toBe(false);
+    });
   });
 
   it('should route each depot separately with only the orders sent to it', async () => {

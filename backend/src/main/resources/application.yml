@@ -93,6 +93,12 @@ routewise:
     # Durak, kurye adrese bundan uzaktayken (konum hatası düşüldükten sonra) kapatılırsa firmaya işaretlenir.
     far-from-address-m: 200
 
+  demo-orders:
+    # Açılışta, o gün için yoksa her depoya demo/demo-orders.json'daki 10 sabit sipariş eklenir;
+    # hiçbir şey silinmez. YALNIZCA yerel kurulumda açılır (compose: DEMO_ORDERS=true).
+    enabled: ${DEMO_ORDERS:false}
+    company-email: firma@routewise.local
+
   auth:
     demo-login:
       # Şifresiz demo girişi: uygulama doğrudan firma hesabıyla açılır. API'ye erişen herkes
