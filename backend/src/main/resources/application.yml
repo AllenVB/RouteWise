@@ -48,9 +48,10 @@ routewise:
 
   goal-policy:
     # Otomatik hedef (AUTO): günün kargo sayısı bu eşiğin altındaysa en düşük maliyet,
-    # üst eşiğin üstündeyse en kısa süre (kargolar gününde dağıtılsın), arasında dengeli.
+    # diğer günler fiyat/performans (fiyat öncelikli: %1 maliyet = %2 süre). Müşterinin
+    # ilk baktığı ölçü maliyet olduğundan "en hızlı" hedef kendiliğinden seçilmez;
+    # açmak için fast-above verilir (ör. 20: 20'den fazla kargoda gün en erken bitsin).
     economy-below: 5
-    fast-above: 10
 
   reroute:
     # Bir rotaya bu aralıktan sık gelen değişiklikler tek optimizasyonda birleşir.

@@ -110,7 +110,7 @@ class ProblemRequest(CamelModel):
         None, gt=0, description="Çalışma günü: rota süresi (yol + teslim + dönüş) bunu aşamaz.")
     goal: Literal["COST", "TIME", "BALANCED"] = Field(
         "COST", description="Yalnızca ROUTEWISE: COST = en düşük TL maliyet, TIME = gün en erken bitsin (son dönen aracın süresi; eşitlikte toplam süre), "
-                            "BALANCED = ikisi birlikte (rakiplerin en iyisine göre yüzde olarak eşit ağırlık). "
+                            "BALANCED = fiyat/performans, fiyat öncelikli (rakiplerin en iyisine göre yüzde; %1 maliyet = %2 süre). "
                             "Diğer algoritmalar hedeften etkilenmez.")
     max_stops_per_route: int | None = Field(
         None, ge=1, description="Adil iş yükü: bir kuryenin en fazla durak sayısı (sert kısıt).")

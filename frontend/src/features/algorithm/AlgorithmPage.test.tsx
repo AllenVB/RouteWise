@@ -13,7 +13,10 @@ describe('AlgorithmPage', () => {
       expect(within(rivals).getByText(name)).toBeInTheDocument();
     }
     expect(within(screen.getByRole('table', { name: 'Hamleler' })).getAllByRole('row')).toHaveLength(7);
-    expect(screen.getByRole('region', { name: 'Otomatik strateji' })).toHaveTextContent('10\'dan fazla kargo → en hızlı');
+    const strategy = screen.getByRole('region', { name: 'Otomatik strateji' });
+    expect(strategy).toHaveTextContent('5 ve daha fazla kargo → fiyat / performans, fiyat öncelikli');
+    expect(strategy).toHaveTextContent('%1 maliyet %2 süreye denk');
+    expect(strategy).toHaveTextContent('kendiliğinden seçilmez');
     expect(screen.getByRole('region', { name: 'Depo yönlendirme' })).toHaveTextContent('yeri olan');
     const exact = screen.getByRole('region', { name: 'Kesin yöntemler ve laboratuvar' });
     expect(exact).toHaveTextContent('Held-Karp');

@@ -24,8 +24,8 @@ from app.vrp.feasibility import violations
 from app.vrp.localsearch.state import RouteSet
 from app.vrp.metaheuristic.simulated_annealing import AnnealParams
 from app.vrp.model import CostParams, InfeasibleError, Problem, Stop, Vehicle
-from app.vrp.objective import arrival_offsets, route_cost, route_duration, route_objective
-from app.vrp.routewise import routewise
+from app.vrp.objective import COST_PRIORITY, arrival_offsets, route_cost, route_duration, route_objective
+from app.vrp.routewise import _balance_refs, routewise
 from app.vrp.solve import EXCEEDS_WORKDAY, Algorithm, solve
 
 COSTS = CostParams(fuel_price_per_l=44.0, driver_cost_per_hour=150.0, priority_penalty=25.0)
@@ -245,7 +245,7 @@ def test_time_goal_delta_matches_total():
 
 @pytest.mark.parametrize("seed", range(8))
 def test_balanced_goal_never_worse_than_any_method_on_the_combined_score(seed):
-    """Dengeli hedefte vaat: maliyet ve süre, rakiplerin en iyisine göre yüzde olarak toplanınca hiçbirinden kötü değil."""
+    """Dengeli hedefte vaat: maliyet ve süre, rakiplerin en iyisine göre yüzde olarak (maliyet iki kat ağırlıkla) toplanınca hiçbirinden kötü değil."""
     p = euclid(400 + seed, 20, [300.0, 200.0, 150.0])
     rw = routewise(p.with_goal("BALANCED"), stops_of(p), seed=seed, params=AnnealParams(iterations=200))
     rivals = []
@@ -260,12 +260,37 @@ def test_balanced_goal_never_worse_than_any_method_on_the_combined_score(seed):
     time_ref = min(total_duration(p, r) for r in rivals)
 
     def score(routes):
-        return objective(p, routes) / cost_ref + total_duration(p, routes) / time_ref
+        return objective(p, routes) / cost_ref + total_duration(p, routes) / (COST_PRIORITY * time_ref)
 
     assert feasible(p, rw.routes)
     for routes in rivals:
         assert score(rw.routes) <= score(routes) + 1e-6
 
+
+def test_balanced_goal_puts_price_first():
+    """Fiyat/performans fiyat önceliklidir: %1 maliyet %2 süreye denk; %1 ucuzluk %1,5 uzamaya değer, %2,5'e değmez."""
+    p = euclid(21, 12, [300.0, 200.0])
+    rivals = []
+    for build in (savings, nearest_neighbor_fleet, naive_fleet):
+        try:
+            routes = build(p, stops_of(p))
+        except InfeasibleError:
+            continue
+        if feasible(p, routes):
+            rivals.append(routes)
+    best_cost = min(objective(p, r) for r in rivals)
+    best_time = min(total_duration(p, r) for r in rivals)
+
+    cost_ref, time_ref = _balance_refs(p, stops_of(p))
+
+    assert cost_ref == pytest.approx(best_cost)
+    assert time_ref == pytest.approx(COST_PRIORITY * best_time)
+
+    def score(cost_pct: float, time_pct: float) -> float:
+        return best_cost * (1 + cost_pct / 100) / cost_ref + best_time * (1 + time_pct / 100) / time_ref
+
+    assert score(-1, +1.5) < score(0, 0)
+    assert score(-1, +2.5) > score(0, 0)
 
 def test_goal_only_steers_routewise():
     p = euclid(17, 15, [300.0, 200.0])

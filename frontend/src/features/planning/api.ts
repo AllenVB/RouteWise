@@ -16,6 +16,8 @@ const runSummarySchema = z.object({
   totalCo2Kg: z.number().nullable().optional(),
   /** Gün ne zaman biter: en uzun rota (son dönen araç), saniye. */
   makespanS: z.number().nullable().optional(),
+  /** Saat aralıklı durak sayısı, aralık dışında varılan ve toplam sapma (dk), planlanan varışa göre. */
+  windows: z.object({ stops: z.number(), outside: z.number(), offMinutes: z.number() }).nullable().optional(),
 });
 export type RunSummary = z.infer<typeof runSummarySchema>;
 
@@ -120,7 +122,8 @@ export function useDispatch(planId: number | undefined, date: string) {
   });
 }
 
-const goalPolicySchema = z.object({ economyBelow: z.number(), fastAbove: z.number() });
+/** fastAbove null: en hızlı hedef kendiliğinden seçilmez. costPriority: %1 maliyet = costPriority % süre. */
+const goalPolicySchema = z.object({ economyBelow: z.number(), fastAbove: z.number().nullable(), costPriority: z.number() });
 export type GoalPolicy = z.infer<typeof goalPolicySchema>;
 
 /** Otomatik hedefin eşikleri (sunucu ayarı). */

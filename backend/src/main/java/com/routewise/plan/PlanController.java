@@ -105,10 +105,12 @@ public class PlanController {
 
     @GetMapping("/goal-policy")
     @Operation(summary = "Otomatik hedef kuralı",
-            description = "AUTO hedefinin eşikleri: economyBelow'dan az kargo maliyet, fastAbove'dan fazla "
-                    + "kargo süre, arası dengeli.")
+            description = "AUTO hedefinin eşikleri: economyBelow'dan az kargo maliyet, diğer günler "
+                    + "fiyat/performans (fiyat öncelikli). fastAbove yalnızca ayarlanmışsa: ondan fazla kargo "
+                    + "süre; varsayılan null, en hızlı hedef kendiliğinden seçilmez. costPriority: "
+                    + "fiyat/performansta %1 maliyetin kaç % süreye denk geldiği.")
     public GoalPolicy goalPolicy() {
-        return new GoalPolicy(goalPolicy.economyBelow(), goalPolicy.fastAbove());
+        return new GoalPolicy(goalPolicy.economyBelow(), goalPolicy.fastAbove(), GoalPolicyProperties.COST_PRIORITY);
     }
 
     @GetMapping("/{id}/freshness")

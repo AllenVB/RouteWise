@@ -40,13 +40,13 @@ export type Goal = 'COST' | 'TIME' | 'BALANCED';
 
 export const strategyText: Record<Goal, { title: string; why: string }> = {
   COST: { title: 'En tasarruflu', why: 'Az kargo var: öncelik en düşük maliyet.' },
-  BALANCED: { title: 'Fiyat / performans', why: 'Orta yoğunluk: maliyet ve süre birlikte dengelenir.' },
+  BALANCED: { title: 'Fiyat / performans', why: 'Fiyat öncelikli: maliyet ve süre birlikte tartılır, arada kalınca ucuz olan seçilir.' },
   TIME: { title: 'En hızlı', why: 'Çok kargo var: öncelik hepsini gününde dağıtmak; iş araçlara bölünür, gün en erken biter (ek araç kendini ödüyorsa).' },
 };
 
 /** Sunucudaki kuralın aynısı — yalnızca hesaplamadan önce göstermek için; asıl karar sunucuda. */
 export function expectedGoal(count: number, policy: GoalPolicy): Goal {
-  if (count > policy.fastAbove) return 'TIME';
+  if (policy.fastAbove !== null && count > policy.fastAbove) return 'TIME';
   if (count < policy.economyBelow) return 'COST';
   return 'BALANCED';
 }
@@ -212,7 +212,7 @@ export function RoutePage() {
         </section>
       </div>
 
-      {compared && <Comparison rows={compared} />}
+      {compared && <Comparison rows={compared} costPriority={policy.data?.costPriority} />}
     </>
   );
 }
@@ -257,6 +257,11 @@ const MEASURES: Measure[] = [
   { label: 'Günün bitişi', value: (r) => r.makespanS, eps: 30, format: formatDuration, less: 'daha erken', more: 'daha geç', pct: false },
   { label: 'Araç sayısı', value: (r) => r.vehicleCount, eps: 0, format: (v) => `${formatNumber(v)} araç`, less: 'daha az', more: 'daha fazla', pct: false },
   { label: 'CO₂', value: (r) => r.totalCo2Kg, eps: 0.05, format: formatKg, less: 'daha az', more: 'daha fazla', pct: true },
+  {
+    label: 'Saat aralığı dışı',
+    value: (r) => (r.windows && r.windows.stops > 0 ? r.windows.outside : null),
+    eps: 0, format: (v) => `${formatNumber(v)} durak`, less: 'daha az', more: 'daha fazla', pct: false,
+  },
 ];
 
 /**
@@ -310,8 +315,9 @@ function Strategy({ goal, policy }: { goal: Goal; policy: GoalPolicy }) {
       <div><span className="muted">Günün stratejisi:</span> <b>{t.title}</b></div>
       <div className="muted">{t.why}</div>
       <div className="muted rule">
-        Kargo sayısı &lt; {policy.economyBelow}: en tasarruflu · {policy.economyBelow}–{policy.fastAbove}: fiyat/performans ·
-        &gt; {policy.fastAbove}: en hızlı
+        {policy.fastAbove === null
+          ? <>Kargo sayısı &lt; {policy.economyBelow}: en tasarruflu · {policy.economyBelow} ve üstü: fiyat/performans (%1 maliyet = %{formatNumber(policy.costPriority)} süre)</>
+          : <>Kargo sayısı &lt; {policy.economyBelow}: en tasarruflu · {policy.economyBelow}–{policy.fastAbove}: fiyat/performans · &gt; {policy.fastAbove}: en hızlı</>}
       </div>
     </div>
   );
@@ -341,7 +347,8 @@ const pct = (gain: number, of: number) => (of > 0 ? ` (%${formatNumber((100 * ga
 const signedDuration = (s: number) => (s >= 0 ? formatDuration(s) : `−${formatDuration(-s)}`);
 
 /** İki tablo: maliyet ve süre; her satırda RouteWise'ın o yönteme göre kazancı. */
-function Comparison({ rows }: { rows: RunSummary[] }) {
+/** `costPriority` yüklenmediyse fiyat/performans cümlesi gösterilmez. */
+function Comparison({ rows, costPriority }: { rows: RunSummary[]; costPriority: number | undefined }) {
   const rw = rows.find((r) => r.algorithm === 'ROUTEWISE') as RunSummary;
   const others = rows.filter((r) => r !== rw);
   const costs = rows.map((r) => r.totalCostTry).filter((c): c is number => c !== null);
@@ -350,13 +357,21 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
   const finish = (r: RunSummary) => r.makespanS ?? null;
   const earliest = !fastest && others.length > 0 && rows.every((r) => finish(r) !== null)
     && others.every((r) => finish(rw)! <= finish(r)!);
-  // Dengeli değerlendirme: her ölçü rakiplerin en iyisine göre yüzde; toplamı en küçük olan en iyi.
+  // Fiyat/performans: her ölçü rakiplerin en iyisine göre yüzde, maliyet `costPriority` kat ağırlıklı
+  // (optimizer'la aynı tartı); toplamı en küçük olan en iyi.
   const rivalCost = Math.min(...others.map((r) => r.totalCostTry ?? Infinity));
   const rivalTime = Math.min(...others.map((r) => r.totalDurationS));
-  const score = (r: RunSummary) => (r.totalCostTry ?? Infinity) / rivalCost + r.totalDurationS / rivalTime;
-  const bestBalanced = others.length > 0 && Number.isFinite(rivalCost) && rivalTime > 0
+  const weight = costPriority ?? 1;
+  const score = (r: RunSummary) => (r.totalCostTry ?? Infinity) / rivalCost + r.totalDurationS / (weight * rivalTime);
+  const bestBalanced = costPriority !== undefined && others.length > 0 && Number.isFinite(rivalCost) && rivalTime > 0
     && others.every((r) => score(rw) <= score(r) + 1e-9);
   const costOf = (r: RunSummary) => (r.totalCostTry === null ? '—' : formatTry(r.totalCostTry));
+  // Saat aralığı cezası para değildir: tabloda görünmez. Aralıklı sipariş varsa ayrı sütunda gösterilir.
+  const windowed = rows.some((r) => (r.windows?.stops ?? 0) > 0);
+  const fitOf = (r: RunSummary) => (r.windows && r.windows.stops > 0
+    ? `${r.windows.outside}/${r.windows.stops} durak${r.windows.outside > 0 ? ` · ${formatDuration(r.windows.offMinutes * 60)}` : ''}`
+    : '—');
+  const keptMore = windowKeepers(rw, others);
   const name = (r: RunSummary) => (r === rw ? <b>{strategyLabel[r.algorithm]}</b> : strategyLabel[r.algorithm]);
   const sorted = [...others, rw];
 
@@ -381,7 +396,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
       )}
       {!(cheapest && fastest) && bestBalanced && (
         <div className="alert ok" role="status">
-          Maliyet ve süre birlikte değerlendirildiğinde en iyi sonuç RouteWise'ın.
+          Fiyat öncelikli değerlendirmede (%1 maliyet = %{formatNumber(weight)} süre) en iyi sonuç RouteWise'ın.
         </div>
       )}
 
@@ -389,7 +404,10 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
       <div className="table-wrap">
         <table aria-label="Maliyet tablosu">
           <thead>
-            <tr><th>Yöntem</th><th>Mesafe</th><th>Araç</th><th>CO₂</th><th>Maliyet</th><th>RouteWise'ın maliyet tasarrufu</th></tr>
+            <tr>
+              <th>Yöntem</th><th>Mesafe</th><th>Araç</th><th>CO₂</th>{windowed && <th>Saat aralığı dışı</th>}<th>Maliyet</th>
+              <th>RouteWise'ın maliyet tasarrufu</th>
+            </tr>
           </thead>
           <tbody>
             {sorted.map((r) => {
@@ -400,6 +418,7 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
                   <td className="nowrap">{formatKm(r.totalDistanceM)}</td>
                   <td>{r.vehicleCount}</td>
                   <td className="nowrap">{r.totalCo2Kg == null ? '—' : formatKg(r.totalCo2Kg)}</td>
+                  {windowed && <td className="nowrap">{fitOf(r)}</td>}
                   <td className="nowrap">{costOf(r)}</td>
                   <td className="nowrap">{r === rw || gain === null ? '—' : gain >= 0 ? `${formatTry(gain)}${pct(gain, r.totalCostTry ?? 0)}` : `−${formatTry(-gain)}`}</td>
                 </tr>
@@ -408,6 +427,18 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
           </tbody>
         </table>
       </div>
+      {windowed && (
+        <p className="muted">
+          Saat aralığı dışı: müşteriye söz verilen saat aralığından erken ya da geç varılan durak / aralıklı durak sayısı ve
+          toplam sapma. Aralık dışı varışın cezası para değildir, maliyete yazılmaz.
+        </p>
+      )}
+      {keptMore.length > 0 && (
+        <div className="alert info" role="status">
+          {keptMore.map((r) => strategyLabel[r.algorithm]).join(', ')} RouteWise'tan ucuz, ama müşteriye söz verilen saat aralığını
+          daha çok bozuyor. RouteWise aradaki farkı saatlere uymak için ödüyor.
+        </div>
+      )}
 
       <h3 style={{ margin: '8px 0 0' }}>Süre tablosu</h3>
       <div className="table-wrap">
@@ -432,12 +463,26 @@ function Comparison({ rows }: { rows: RunSummary[] }) {
       </div>
       <p className="muted">
         Süre: araçların yolda ve teslimatta geçirdiği toplam süre. Bitiş: son aracın depoya dönüşü (gün ne zaman biter). RouteWise günün stratejisinde tüm yöntemleri geçer: az
-        kargoda maliyette, çok kargoda günün bitişinde (son dönen araç); aradaki günlerde maliyet ve süre, rakiplerin en iyisine göre yüzde olarak
-        eşit ağırlıkla tartılır. Diğer ölçüde de çoğunlukla öndedir, ama güçlü bir yöntem o ölçüde daha iyi olabilir; tablo bunu
+        kargoda maliyette, diğer günlerde fiyat öncelikli tartıda (maliyet ve süre rakiplerin en iyisine göre yüzde; %1 maliyet = %{formatNumber(weight)} süre,
+        arada kalınca ucuz olan seçilir). Diğer ölçüde de çoğunlukla öndedir, ama güçlü bir yöntem o ölçüde daha iyi olabilir; tablo bunu
         olduğu gibi gösterir. Negatif değer RouteWise'ın o ölçüde geride kaldığını gösterir.
       </p>
     </section>
   );
+}
+
+/**
+ * RouteWise'tan ucuz ama saat aralığını daha çok bozan yöntemler (daha çok aralık dışı durak,
+ * ya da aynı sayıda durakla daha büyük sapma): maliyet farkının sebebi tabloda görünsün.
+ */
+export function windowKeepers(rw: RunSummary, others: RunSummary[]): RunSummary[] {
+  const mine = rw.windows;
+  if (!mine || mine.stops === 0 || rw.totalCostTry === null) return [];
+  return others.filter((r) => {
+    const w = r.windows;
+    if (!w || r.totalCostTry === null || r.totalCostTry >= rw.totalCostTry! - 0.005) return false;
+    return w.outside > mine.outside || (w.outside === mine.outside && w.offMinutes > mine.offMinutes);
+  });
 }
 
 /** Araç başına durak sırası — haritadaki numaralarla aynı. */

@@ -1,5 +1,7 @@
 package com.routewise.optimization;
 
+import java.time.Instant;
+import java.time.LocalTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +15,23 @@ public interface RouteStopRepository extends JpaRepository<RouteStop, Long> {
     List<RouteStop> findByRouteIdInOrderByRouteIdAscSequenceNoAsc(Collection<Long> routeIds);
 
     List<RouteStop> findByRouteIdOrderBySequenceNoAsc(Long routeId);
+
+    /** A planned stop of a shipment with a time window: where it lands against that window. */
+    interface WindowedStop {
+        Long getRunId();
+        Instant getEta();
+        LocalTime getWindowStart();
+        LocalTime getWindowEnd();
+    }
+
+    /** Every planned stop with a time window on the given runs. */
+    @Query("""
+            SELECT r.runId AS runId, s.eta AS eta, sh.timeWindowStart AS windowStart, sh.timeWindowEnd AS windowEnd
+            FROM RouteStop s, PlannedRoute r, Shipment sh
+            WHERE r.id = s.routeId AND sh.id = s.shipmentId AND r.runId IN :runIds
+              AND sh.timeWindowStart IS NOT NULL AND sh.timeWindowEnd IS NOT NULL
+            """)
+    List<WindowedStop> windowedStopsOf(@Param("runIds") Collection<Long> runIds);
 
     /**
      * Stops of the given shipments on dispatched plans, newest first — what the

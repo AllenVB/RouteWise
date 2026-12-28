@@ -54,8 +54,8 @@ export function DepotTransferPage() {
           <h2>Tek depo önerisi · {formatDate(date)}</h2>
           <p className="muted">
             Günün paketleri için iki düzen RouteWise ile hesaplanır: her depo kendi paketini dağıtır, ya da paketler tek
-            depoya aktarılıp oradan dağıtılır. Seçim paket sayısına göre: az pakette süre bol, en ucuzu (genelde tek depo);
-            çok pakette gün erken bitmeli, en erken biteni (genelde depolar paralel); arada ikisi birlikte tartılır. Tek
+            depoya aktarılıp oradan dağıtılır. Seçim paket sayısına göre: az pakette en ucuzu (genelde tek depo); diğer
+            günlerde fiyat öncelikli: maliyet ve bitiş birlikte tartılır, arada kalınca ucuz olan seçilir. Tek
             depoda aktarma seferlerinin maliyeti ve süresi de eklenir.
           </p>
           <div>
@@ -78,7 +78,7 @@ export function DepotTransferPage() {
 
 const goalLabel: Record<ConsolidationPlan['goal'], string> = {
   COST: 'En tasarruflu',
-  BALANCED: 'Dengeli',
+  BALANCED: 'Fiyat / performans',
   TIME: 'En hızlı',
 };
 

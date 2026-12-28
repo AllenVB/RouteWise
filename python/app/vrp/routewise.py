@@ -40,7 +40,7 @@ from .localsearch.state import Changes, RouteSet
 from .metaheuristic import ruin_recreate
 from .metaheuristic.simulated_annealing import RANDOM_OPERATORS, AnnealParams, RandomMove, anneal
 from .model import InfeasibleError, Problem
-from .objective import route_duration
+from .objective import COST_PRIORITY, route_duration
 
 
 @dataclass(frozen=True)
@@ -101,8 +101,9 @@ def routewise(
 def _balance_refs(problem: Problem, stops: Sequence[int]) -> tuple[float, float]:
     """
     Dengeli hedefin ölçeği: rakip yöntemlerin en düşük maliyeti ve en kısa süresi.
-    Böylece amaç "rakiplerin en iyisine göre yüzde" cinsindendir; %2 daha uzun süre,
-    %2'den fazla maliyet kazandırıyorsa kabul edilir.
+    Böylece amaç "rakiplerin en iyisine göre yüzde" cinsindendir. Fiyat önceliklidir:
+    süre referansı COST_PRIORITY ile büyütülür, %1 maliyet %2 süreye denk gelir; %2
+    daha uzun süre, %1'den fazla maliyet kazandırıyorsa kabul edilir.
     """
     as_compared = problem.with_goal("COST")
     costs: list[float] = []
@@ -112,7 +113,7 @@ def _balance_refs(problem: Problem, stops: Sequence[int]) -> tuple[float, float]
         costs.append(rs.total)
         times.append(sum(route_duration(as_compared, r) for r in routes))
     cost_ref, time_ref = min(costs, default=1.0), min(times, default=1.0)
-    return max(cost_ref, 1e-9), max(time_ref, 1e-9)
+    return max(cost_ref, 1e-9), max(time_ref * COST_PRIORITY, 1e-9)
 
 
 def _compared_starts(as_compared: Problem, stops: Sequence[int]) -> Iterator[list[list[int]]]:

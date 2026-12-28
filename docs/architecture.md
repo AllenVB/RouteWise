@@ -13,7 +13,7 @@
 |---|---|
 | Dağıtım merkezi | **üç** depo (merkez, batı, doğu); sipariş girilirken fiyat/performans olarak en uygun ve yeri olan depoya atanır (`DepotAssigner`), o deponun araçlarıyla dağıtılır; depo bilgisi olmayan eski kargolar merkezdedir |
 | Depo kapasitesi | depoda bekleyen kargo (kg) kapasiteyi aşamaz; dolu depo yeni sipariş almaz |
-| RouteWise hedefi | `AUTO`: kargo sayısı < 5 maliyet, > 10 süre, arası dengeli (`routewise.goal-policy`) |
+| RouteWise hedefi | `AUTO`: kargo sayısı < 5 maliyet, gerisi fiyat öncelikli dengeli; süre hedefi yalnızca `fast-above` verilirse (`routewise.goal-policy`) |
 | Araç kapasitesi | **sert kısıt** |
 | Çalışma günü süresi | **sert kısıt** (maksimum rota süresi) |
 | Teslimat önceliği | amaç fonksiyonunda ceza katsayısı |
@@ -278,7 +278,7 @@ Hazır çözücü (OR-Tools vb.) kullanılmaz.
 | Yerel arama — rota içi | **2-opt** |
 | Yerel arama — rotalar arası | **relocate, exchange, Or-opt, 2-opt\*** (kuyruk takası), **araç takası** (karışık filo) |
 | Metasezgisel | **Simulated annealing** (tohumlanmış, sıcak başlangıçlı); ek büyük komşuluk: **boz ve yeniden kur** |
-| Hedef | maliyet (varsayılan), süre ya da ikisi birlikte (rakiplerin en iyisine göre yüzde, eşit ağırlık) |
+| Hedef | maliyet (varsayılan), süre ya da ikisi birlikte (rakiplerin en iyisine göre yüzde, fiyat öncelikli: %1 maliyet = %2 süre) |
 | Olurluluk | her hamlede kapasite ve maksimum rota süresi kontrol edilir |
 
 Pencereler esnek olduğu için savings ve 2-opt geçerli kalır: hamle hiçbir zaman olurluluğu

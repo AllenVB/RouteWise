@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderAt, signedInAs } from '../../test/render';
 import { apiError, server } from '../../test/server';
-import { RoutePage, verdicts } from './RoutePage';
+import { RoutePage, verdicts, windowKeepers } from './RoutePage';
 
 const DAY = '2026-12-10';
 const plan = { id: 3, date: DAY, status: 'TASLAK', createdAt: '2026-12-09T07:00:00Z' };
@@ -72,7 +72,7 @@ describe('RoutePage', () => {
     bodies = [];
     server.use(
       http.get('/api/v1/depots', () => HttpResponse.json([depot(1, 'Merkez Depo', true)])),
-      http.get('/api/v1/plans/goal-policy', () => HttpResponse.json({ economyBelow: 5, fastAbove: 10 })),
+      http.get('/api/v1/plans/goal-policy', () => HttpResponse.json({ economyBelow: 5, fastAbove: null, costPriority: 2 })),
       http.get('/api/v1/shipments', () => HttpResponse.json(page(orders))),
       http.get('/api/v1/plans', () => (opened ? HttpResponse.json(plan)
         : HttpResponse.json(apiError('NOT_FOUND', 'Bu günün planı bulunamadı.'), { status: 404 }))),
@@ -171,6 +171,50 @@ describe('RoutePage', () => {
     });
   });
 
+  describe('time windows in the comparison', () => {
+    const fit = (stops: number, outside: number, offMinutes: number) => ({ stops, outside, offMinutes });
+
+    it('should show missed windows and say why a cheaper method is not better', async () => {
+      opened = true;
+      // Clarke-Wright ₺30 ucuz ama 7/9 durakta aralık dışı; RouteWise 6/9.
+      saved = [
+        { ...summary({ ...RESULTS.ROUTEWISE!, totalCostTry: 907 }, true), windows: fit(9, 6, 961) },
+        { ...summary({ ...RESULTS.SAVINGS!, totalCostTry: 877 }, false), windows: fit(9, 7, 1573) },
+        { ...summary(RESULTS.NAIVE!, false), windows: fit(9, 8, 2000) },
+      ];
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      const costs = await screen.findByRole('table', { name: 'Maliyet tablosu' });
+      expect(within(costs).getByRole('columnheader', { name: 'Saat aralığı dışı' })).toBeInTheDocument();
+      const rw = within(costs).getByText('RouteWise').closest('tr') as HTMLElement;
+      expect(rw).toHaveTextContent('6/9 durak · 16 sa 1 dk');
+      expect(screen.getByText(/Clarke-Wright RouteWise'tan ucuz, ama müşteriye söz verilen saat aralığını/)).toBeInTheDocument();
+      // Başlangıç rotasına göre kutularda da: 2 durak daha az aralık dışı.
+      const boxes = within(screen.getByRole('list', { name: 'RouteWise başlangıç rotasına göre' })).getAllByRole('listitem');
+      expect(boxes.find((b) => b.textContent?.includes('Saat aralığı dışı'))).toHaveTextContent('2 durak daha az');
+    });
+
+    it('should hide the column when no order has a time window', async () => {
+      opened = true;
+      saved = ['ROUTEWISE', 'SAVINGS', 'GREEDY_NN', 'NAIVE'].map((a, i) => ({ ...summary(RESULTS[a]!, i === 0), windows: fit(0, 0, 0) }));
+      renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+      const costs = await screen.findByRole('table', { name: 'Maliyet tablosu' });
+      expect(within(costs).queryByRole('columnheader', { name: 'Saat aralığı dışı' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/saat aralığını\s+daha çok bozuyor/)).not.toBeInTheDocument();
+    });
+
+    it('should name only cheaper methods that keep fewer windows', () => {
+      const rw = { ...summary({ ...RESULTS.ROUTEWISE!, totalCostTry: 900 }, true), algorithm: 'ROUTEWISE' as const, windows: fit(9, 3, 300) };
+      const cheaperWorse = { ...summary({ ...RESULTS.SAVINGS!, totalCostTry: 880 }, false), algorithm: 'SAVINGS' as const, windows: fit(9, 3, 400) };
+      const cheaperBetter = { ...summary({ ...RESULTS.GREEDY_NN!, totalCostTry: 850 }, false), algorithm: 'GREEDY_NN' as const, windows: fit(9, 2, 100) };
+      const dearerWorse = { ...summary({ ...RESULTS.NAIVE!, totalCostTry: 1000 }, false), algorithm: 'NAIVE' as const, windows: fit(9, 8, 900) };
+
+      expect(windowKeepers(rw, [cheaperWorse, cheaperBetter, dearerWorse]).map((r) => r.algorithm)).toEqual(['SAVINGS']);
+      expect(windowKeepers({ ...rw, windows: null }, [cheaperWorse])).toEqual([]);
+    });
+  });
+
   describe('orders changed after the route was built', () => {
     it('should warn and re-optimize on request when orders were added or transferred away', async () => {
       const user = userEvent.setup();
@@ -265,8 +309,8 @@ describe('RoutePage', () => {
 
   it.each([
     [2, 'En tasarruflu', 'Az kargo'],
-    [7, 'Fiyat / performans', 'Orta yoğunluk'],
-    [14, 'En hızlı', 'gününde dağıtmak'],
+    [7, 'Fiyat / performans', 'Fiyat öncelikli'],
+    [14, 'Fiyat / performans', 'Fiyat öncelikli'],
 ])('should show the strategy for %i orders from the server thresholds', async (count, title, why) => {
     const many = Array.from({ length: count }, (_, i) => ({ ...orders[0]!, id: 100 + i, orderNumber: `BND-${i}` }));
     server.use(http.get('/api/v1/shipments', () => HttpResponse.json(page(many))));
@@ -275,7 +319,21 @@ describe('RoutePage', () => {
     const box = await screen.findByLabelText('Günün stratejisi');
     expect(box).toHaveTextContent(title);
     expect(box).toHaveTextContent(why);
-    expect(box).toHaveTextContent('Kargo sayısı < 5: en tasarruflu');
+    expect(box).toHaveTextContent('Kargo sayısı < 5: en tasarruflu · 5 ve üstü: fiyat/performans (%1 maliyet = %2 süre)');
+    expect(box).not.toHaveTextContent('en hızlı');
+  });
+
+  it('should pick the fastest goal only when the server sets an upper threshold', async () => {
+    server.use(
+      http.get('/api/v1/plans/goal-policy', () => HttpResponse.json({ economyBelow: 5, fastAbove: 10, costPriority: 2 })),
+      http.get('/api/v1/shipments', () => HttpResponse.json(page(
+        Array.from({ length: 14 }, (_, i) => ({ ...orders[0]!, id: 100 + i, orderNumber: `BND-${i}` }))))),
+    );
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    const box = await screen.findByLabelText('Günün stratejisi');
+    expect(box).toHaveTextContent('En hızlı');
+    expect(box).toHaveTextContent('5–10: fiyat/performans · > 10: en hızlı');
   });
 
   it('should show the goal the server actually used after optimizing', async () => {
@@ -308,8 +366,21 @@ describe('RoutePage', () => {
     renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
 
     await screen.findByRole('table', { name: 'Süre tablosu' });
-    expect(screen.getByText(/birlikte değerlendirildiğinde en iyi sonuç RouteWise'ın/)).toBeInTheDocument();
+    expect(screen.getByText(/Fiyat öncelikli değerlendirmede \(%1 maliyet = %2 süre\) en iyi sonuç RouteWise'ın/)).toBeInTheDocument();
     expect(screen.queryByText(/En kısa süre/)).not.toBeInTheDocument();
+  });
+
+  it('should not credit a faster but pricier result that equal weighting would have favoured', async () => {
+    opened = true;
+    // RouteWise: %3 pahalı, %4 hızlı. Eşit tartıda 1,03 + 0,96 < 2 kazanırdı; fiyat öncelikli 1,03 + 0,48 > 1,5.
+    saved = [
+      summary({ ...RESULTS.ROUTEWISE!, totalCostTry: 782.8, totalDurationS: 5472 }, true),
+      summary({ ...RESULTS.SAVINGS!, totalCostTry: 760, totalDurationS: 5700 }, false),
+    ];
+    renderAt('/firma/rota', <RoutePage />, [], `/firma/rota?gun=${DAY}`);
+
+    await screen.findByRole('table', { name: 'Süre tablosu' });
+    expect(screen.queryByText(/Fiyat öncelikli değerlendirmede/)).not.toBeInTheDocument();
   });
 
   it('should show a negative gain honestly when another method is faster', async () => {

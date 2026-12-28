@@ -51,8 +51,9 @@ ağırlıkla tartılır; dolu depo atlanır. Her depo kendi siparişlerini kendi
 kendi günlük planında dağıtır (`/firma/depolar`, Rota sayfasında depo seçimi).
 
 **Otomatik strateji.** RouteWise'ın hedefi günün (deponun) kargo sayısından seçilir
-(`routewise.goal-policy`): 5'in altı en düşük maliyet, 10'un üstü en hızlı (kargolar
-gününde dağıtılsın: son dönen aracın süresi en kısa), arası fiyat/performans (dengeli).
+(`routewise.goal-policy`): 5'in altı en düşük maliyet, gerisi fiyat öncelikli
+fiyat/performans (%1 maliyet = %2 süre; arada kalınca ucuz olan seçilir). "En hızlı" hedef
+(son dönen araç en erken dönsün) kendiliğinden seçilmez; `fast-above` verilirse yoğun günlerde açılır.
 
 Müşteri zaman penceresi **esnektir**: firma ya da alıcı sabah/öğle/akşam seçer, pencere
 dışı varış amaç fonksiyonuna TL/saat ceza yazar (günlük planlamada sert pencere yok; sert

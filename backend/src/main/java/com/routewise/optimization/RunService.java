@@ -26,6 +26,7 @@ import com.routewise.optimization.RunDtos.RouteDetail;
 import com.routewise.optimization.RunDtos.RunDetail;
 import com.routewise.optimization.RunDtos.RunSummary;
 import com.routewise.optimization.RunDtos.StopDetail;
+import com.routewise.optimization.RunDtos.WindowFit;
 import com.routewise.optimization.client.OptimizerClient;
 import com.routewise.optimization.client.OptimizerDtos.GeometryResult;
 import com.routewise.optimization.client.OptimizerDtos.LegGeometry;
@@ -93,11 +94,35 @@ public class RunService {
         }
         List<OptimizationRun> list = runs.findByPlanIdOrderByIdDesc(planId);
         Map<Long, Integer> makespan = new HashMap<>();
+        Map<Long, WindowFit> windows = new HashMap<>();
         if (!list.isEmpty()) {
-            routes.makespanOf(list.stream().map(OptimizationRun::getId).toList())
-                    .forEach(m -> makespan.put(m.getRunId(), m.getMakespanS()));
+            List<Long> ids = list.stream().map(OptimizationRun::getId).toList();
+            routes.makespanOf(ids).forEach(m -> makespan.put(m.getRunId(), m.getMakespanS()));
+            windows.putAll(windowFit(ids));
         }
-        return list.stream().map(r -> summary(r, makespan.get(r.getId()))).toList();
+        return list.stream()
+                .map(r -> summary(r, makespan.get(r.getId()), windows.getOrDefault(r.getId(), WindowFit.NONE)))
+                .toList();
+    }
+
+    /** Per run: stops with a window, how many miss it and by how many minutes (by planned ETA). */
+    Map<Long, WindowFit> windowFit(List<Long> runIds) {
+        Map<Long, int[]> acc = new HashMap<>();
+        for (RouteStopRepository.WindowedStop s : stops.windowedStopsOf(runIds)) {
+            Integer off = StopTiming.windowOffsetMin(s.getEta(), s.getWindowStart(), s.getWindowEnd(), clock.getZone());
+            if (off == null) {
+                continue;
+            }
+            int[] a = acc.computeIfAbsent(s.getRunId(), k -> new int[3]);
+            a[0]++;
+            if (off != 0) {
+                a[1]++;
+                a[2] += Math.abs(off);
+            }
+        }
+        Map<Long, WindowFit> out = new HashMap<>();
+        acc.forEach((id, a) -> out.put(id, new WindowFit(a[0], a[1], a[2])));
+        return out;
     }
 
     /**
@@ -180,7 +205,7 @@ public class RunService {
 
         Integer makespan = runRoutes.stream().map(PlannedRoute::getTotalDurationS)
                 .filter(Objects::nonNull).max(Integer::compare).orElse(null);
-        return new RunDetail(summary(run, makespan),
+        return new RunDetail(summary(run, makespan, windowFit(List.of(run.getId())).getOrDefault(run.getId(), WindowFit.NONE)),
                 new DepotPoint(depot.getName(), Points.latOf(depot.getLocation()),
                         Points.lonOf(depot.getLocation())),
                 details, geometryAvailable);
@@ -241,11 +266,11 @@ public class RunService {
         return out;
     }
 
-    RunSummary summary(OptimizationRun r, Integer makespanS) {
+    RunSummary summary(OptimizationRun r, Integer makespanS, WindowFit windows) {
         return new RunSummary(r.getId(), r.getPlanId(), r.getAlgorithm(), r.isApplied(), r.isBaseline(),
                 r.getTotalDistanceM(), r.getTotalDurationS(), r.getTotalFuelL(), r.getTotalCostTry(),
                 r.getVehicleCount(), r.getComputationTimeMs(), r.getRandomSeed(), r.getCreatedAt(), makespanS,
-                emissions.co2Kg(r.getTotalFuelL()));
+                emissions.co2Kg(r.getTotalFuelL()), windows);
     }
 
     private static <T> Map<Long, T> byId(List<T> rows, Function<T, Long> id) {
