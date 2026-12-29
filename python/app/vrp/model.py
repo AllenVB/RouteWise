@@ -91,8 +91,9 @@ class Problem:
     # rota süresi (eşitlikte ucuz olan), BALANCED = ikisi birlikte. Diğer algoritmalar
     # hedeften etkilenmez.
     goal: str = "COST"
-    # BALANCED için ölçek: (maliyet, süre) referansları — rakiplerin en iyileri. Amaç
-    # maliyet/ref_maliyet + süre/ref_süre olur: %1 maliyet = %1 süre.
+    # BALANCED için ölçek: (maliyet, süre) referansları. Amaç maliyet/ref_maliyet +
+    # süre/ref_süre olur. RouteWise süre referansını rakiplerin en kısa süresinin
+    # COST_PRIORITY katı alır: %1 maliyet = %2 süre (fiyat öncelikli).
     balance: tuple[float, float] | None = None
     # Adil iş yükü: bir kuryenin alabileceği en fazla durak (sert kısıt). None: sınır yok.
     max_stops_per_route: int | None = None

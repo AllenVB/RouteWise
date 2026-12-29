@@ -61,8 +61,12 @@ public final class RunDtos {
             List<ExcludedShipment> excluded,
             Goal goal) {}
 
-    /** The thresholds behind {@link Goal#AUTO}, for showing the rule to the user. */
-    public record GoalPolicy(int economyBelow, int fastAbove) {}
+    /**
+     * The thresholds behind {@link Goal#AUTO}, for showing the rule to the user.
+     * {@code fastAbove} is null when the fastest goal is never picked automatically;
+     * {@code costPriority}: in the balanced goal 1% of cost weighs as much as this many % of time.
+     */
+    public record GoalPolicy(int economyBelow, Integer fastAbove, double costPriority) {}
 
     public record BaselineSummary(
             Long runId,
@@ -102,7 +106,19 @@ public final class RunDtos {
             Long randomSeed,
             Instant createdAt,
             Integer makespanS,
-            BigDecimal totalCo2Kg) {}
+            BigDecimal totalCo2Kg,
+            WindowFit windows) {}
+
+    /**
+     * How a run keeps the customers' time windows: {@code stops} planned stops have a window,
+     * {@code outside} of them arrive early or late, {@code offMinutes} in total. Soft windows
+     * cost a penalty in the optimizer, not money, so a run that keeps more of them can be a
+     * little dearer; this is what it bought.
+     */
+    public record WindowFit(int stops, int outside, int offMinutes) {
+
+        public static final WindowFit NONE = new WindowFit(0, 0, 0);
+    }
 
     /**
      * {@code geometryAvailable=false} means the optimizer could not be reached for

@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
@@ -177,6 +178,33 @@ class PlanningRepositoriesTest extends PostgisRepositoryTest {
         assertThat(routeRepo.makespanOf(List.of(a.getId(), b.getId())))
                 .extracting(PlannedRouteRepository.RunMakespan::getRunId, PlannedRouteRepository.RunMakespan::getMakespanS)
                 .containsExactlyInAnyOrder(tuple(a.getId(), 3000), tuple(b.getId(), 900));
+    }
+
+    @Test
+    @DisplayName("Saat aralıklı duraklar: koşu başına varış ve aralık; aralıksız sipariş ve başka koşu gelmez")
+    void windowedStopsPerRun() {
+        Shipment windowed = shipment("BND-2026-00040");
+        Shipment plain = shipment("BND-2026-00041");
+        jdbc.update("UPDATE shipments SET time_window_start = '09:00', time_window_end = '12:00' WHERE id = ?",
+                windowed.getId());
+        jdbc.update("INSERT INTO vehicles (depot_id, plate, capacity_kg, fuel_l_per_100km) VALUES (?, '10 W 1', 100, 9)", depotId);
+        Long vehicleId = jdbc.queryForObject("SELECT id FROM vehicles WHERE plate = '10 W 1'", Long.class);
+        DeliveryPlan plan = plans.saveAndFlush(new DeliveryPlan(depotId, DAY, null));
+        OptimizationRun mine = runs.saveAndFlush(run(plan, false));
+        OptimizationRun other = runs.saveAndFlush(run(plan, false));
+        String route = "INSERT INTO routes (run_id, vehicle_id) VALUES (?, ?) RETURNING id";
+        String stop = "INSERT INTO route_stops (route_id, shipment_id, sequence_no, eta) VALUES (?, ?, ?, ?::timestamptz)";
+        Long r = jdbc.queryForObject(route, Long.class, mine.getId(), vehicleId);
+        jdbc.update(stop, r, windowed.getId(), 1, "2026-10-30T05:30:00Z");
+        jdbc.update(stop, r, plain.getId(), 2, "2026-10-30T06:00:00Z");
+        jdbc.update(stop, jdbc.queryForObject(route, Long.class, other.getId(), vehicleId), windowed.getId(), 1,
+                "2026-10-30T07:00:00Z");
+
+        assertThat(stopRepo.windowedStopsOf(List.of(mine.getId())))
+                .extracting(RouteStopRepository.WindowedStop::getRunId, RouteStopRepository.WindowedStop::getEta,
+                        RouteStopRepository.WindowedStop::getWindowStart, RouteStopRepository.WindowedStop::getWindowEnd)
+                .containsExactly(tuple(mine.getId(), Instant.parse("2026-10-30T05:30:00Z"),
+                        LocalTime.of(9, 0), LocalTime.of(12, 0)));
     }
 
     @Test

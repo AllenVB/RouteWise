@@ -358,6 +358,9 @@ tez ölçümü savunulamaz.
 - `GET /runs/{id}` rotalarında `totalFuelL`, `totalCostTry` ve `co2Kg` vardır; koşu özetlerinde
   (`GET /plans/{id}/runs`, optimize yanıtı) `totalCo2Kg`. CO₂ = yakıt × `routewise.emissions.co2-kg-per-fuel-l`
   (varsayılan 2,615 kg/L dizel) — planın tahminidir
+- Koşu özetinde (`GET /plans/{id}/runs`, `GET /runs/{id}`) `windows: {stops, outside, offMinutes}`: saat aralıklı
+  durak sayısı, planlanan varışı aralığın dışına düşen (erken ya da geç) durak sayısı ve toplam sapma (dk). Aralık
+  dışı varışın cezası para değildir; maliyeti biraz yüksek bir koşunun neyi kazandığını gösterir
 
 **Faz 2 sürümü (30.10.2026)** — tarihçe için:
 

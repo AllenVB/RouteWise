@@ -10,25 +10,31 @@ import org.junit.jupiter.api.Test;
 
 class GoalPolicyPropertiesTest {
 
-    private final GoalPolicyProperties policy = new GoalPolicyProperties(5, 10);
+    private final GoalPolicyProperties policy = new GoalPolicyProperties(5, null);
 
     @ParameterizedTest(name = "{0} kargo -> {1}")
     @CsvSource({
             "1, COST", "4, COST",          // alt eşiğin altı: en ucuz
-            "5, BALANCED", "7, BALANCED", "10, BALANCED",   // eşikler dahil: fiyat/performans
-            "11, TIME", "40, TIME"         // üst eşiğin üstü: gününde dağıt
+            "5, BALANCED", "11, BALANCED", "40, BALANCED"   // gerisi: fiyat/performans, en hızlı hiç seçilmez
     })
-    @DisplayName("kargo sayısına göre hedef")
+    @DisplayName("varsayılan kural: kargo sayısına göre hedef, en hızlı kendiliğinden seçilmez")
     void shouldPickGoalByShipmentCount(int count, Goal expected) {
         assertThat(policy.resolve(count)).isEqualTo(expected);
     }
 
+    @ParameterizedTest(name = "üst eşik 20, {0} kargo -> {1}")
+    @CsvSource({"4, COST", "20, BALANCED", "21, TIME"})
+    @DisplayName("üst eşik verilirse çok yoğun günde en hızlı seçilir")
+    void shouldPickFastestOnlyAboveAConfiguredThreshold(int count, Goal expected) {
+        assertThat(new GoalPolicyProperties(5, 20).resolve(count)).isEqualTo(expected);
+    }
+
     @Test
-    @DisplayName("eşik verilmezse 5 ve 10")
-    void shouldDefaultToFiveAndTen() {
+    @DisplayName("eşik verilmezse alt eşik 5, üst eşik yok")
+    void shouldDefaultToFiveAndNoFastest() {
         GoalPolicyProperties defaults = new GoalPolicyProperties(null, null);
         assertThat(defaults.economyBelow()).isEqualTo(5);
-        assertThat(defaults.fastAbove()).isEqualTo(10);
+        assertThat(defaults.fastAbove()).isNull();
     }
 
     @Test

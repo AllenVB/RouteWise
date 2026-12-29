@@ -49,9 +49,11 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>few shipments ({@link Goal#COST}): time is plentiful, the cheapest set-up wins —
  *       usually a single depot;</li>
- *   <li>many shipments ({@link Goal#TIME}): the day must finish early, the set-up whose last
- *       vehicle is back first wins — usually every depot delivering its own cargo in parallel;</li>
- *   <li>in between ({@link Goal#BALANCED}): cost and finish time weigh equally.</li>
+ *   <li>otherwise ({@link Goal#BALANCED}): price first — cost and finish time relative to the
+ *       best option, 1% of cost weighing as much as {@link GoalPolicyProperties#COST_PRIORITY}% of
+ *       finish time;</li>
+ *   <li>only when the policy sets a fast threshold, above it ({@link Goal#TIME}): the set-up
+ *       whose last vehicle is back first wins — usually every depot delivering in parallel.</li>
  * </ul>
  * Each set-up is solved with RouteWise for that goal on the depots' own fleets. A
  * single-depot set-up also pays for the shuttle (round trips source → target → source,
@@ -177,7 +179,8 @@ public class TransferService {
         Comparator<Scenario> order = switch (goal) {
             case TIME -> Comparator.comparingDouble(Scenario::finishS).thenComparingDouble(Scenario::totalCostTry);
             case BALANCED -> Comparator.comparingDouble((Scenario s) -> ratio(s.totalCostTry(), minCost)
-                    + ratio(s.finishS(), minFinish)).thenComparingDouble(Scenario::totalCostTry);
+                    + ratio(s.finishS(), minFinish) / GoalPolicyProperties.COST_PRIORITY)
+                    .thenComparingDouble(Scenario::totalCostTry);
             default -> Comparator.comparingDouble(Scenario::totalCostTry).thenComparingDouble(Scenario::finishS);
         };
         Scenario best = options.stream().min(order).orElseThrow();
@@ -199,7 +202,7 @@ public class TransferService {
                 : switch (goal) {
                     case COST -> count + " paket az: süre bol, en ucuz düzen seçildi.";
                     case TIME -> count + " paket çok: en erken biten düzen seçildi.";
-                    default -> count + " paket: maliyet ve bitiş süresi birlikte tartıldı.";
+                    default -> count + " paket: fiyat öncelikli tartıldı; daha ucuz düzen seçildi.";
                 };
         return new ConsolidationPlan(date, count, goal, current, consolidated, best.targetDepotId(), saving, faster, why);
     }
@@ -209,7 +212,7 @@ public class TransferService {
         String why = switch (goal) {
             case TIME -> count + " paket çok: depolar paralel dağıtınca gün daha erken bitiyor; aktarma önerilmiyor.";
             case COST -> "Mevcut düzen zaten en ucuzu; aktarma önerilmiyor.";
-            default -> "Maliyet ve süre birlikte tartıldığında mevcut düzen daha iyi; aktarma önerilmiyor.";
+            default -> "Fiyat öncelikli tartıldığında mevcut düzen daha iyi; aktarma önerilmiyor.";
         };
         return new ConsolidationPlan(date, count, goal, current, consolidated, null, 0, 0, why);
     }

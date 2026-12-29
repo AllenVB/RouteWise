@@ -154,20 +154,23 @@ class TransferFlowTest extends ApiTest {
     }
 
     @Test
-    @DisplayName("paket çoksa öncelik erken bitirmek: depolar paralel dağıtır, aktarma önerilmez")
-    void shouldKeepParallelDepotsWhenTheDayIsBusy() throws Exception {
+    @DisplayName("paket çok olsa da fiyat öncelikli: tek depo ucuzsa biraz geç bitse de önerilir")
+    void shouldPreferTheCheaperSetUpOnABusyDay() throws Exception {
         for (int i = 0; i < 9; i++) {
             shipment("BND-2026-0810" + i, east, 110L + i);   // Doğu'da 10, Merkez'de 2 → 12 paket
         }
-        // Mevcut: en uzun rota Doğu 10 × 10 dk = 6000 s. Tek depo: 300 s aktarma + 12 × 10 dk = 7500 s.
+        // Mevcut: 2 depo × (250 + durak) = 350 + 270 = 620 TL, bitiş Doğu 10 × 10 dk = 6000 s.
+        // Tek depo: 250 + 120 + 48.76 aktarma = 418.76 TL, bitiş 300 s aktarma + 12 × 10 dk = 7500 s.
+        // Fiyat öncelikli: 620/418.76 + 1/2 = 1.98 > 1 + (7500/6000)/2 = 1.63 → %32 ucuz, %25 geç: aktar.
         mvc.perform(get("/api/v1/depot-transfers/plan").param("date", DAY.toString())
                         .header("Authorization", bearer("firma@test")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.goal").value("TIME"))
+                .andExpect(jsonPath("$.goal").value("BALANCED"))
                 .andExpect(jsonPath("$.current.finishS").value(closeTo(6000.0, 1e-6)))
                 .andExpect(jsonPath("$.consolidated[0].finishS").value(closeTo(7500.0, 1e-6)))
-                .andExpect(jsonPath("$.recommendedDepotId").doesNotExist())
-                .andExpect(jsonPath("$.reason").value(containsString("paralel")));
+                .andExpect(jsonPath("$.recommendedDepotId").exists())
+                .andExpect(jsonPath("$.savingTry").value(closeTo(201.24, 1e-6)))
+                .andExpect(jsonPath("$.reason").value(containsString("fiyat öncelikli")));
     }
 
     @Test

@@ -88,8 +88,8 @@ export function AlgorithmPage() {
           <p>RouteWise neyi küçülteceğini günün kargo sayısına göre seçer:</p>
           <ul className="facts">
             <li><b>5'ten az kargo → en tasarruflu:</b> öncelik en düşük maliyet.</li>
-            <li><b>5–10 kargo → fiyat / performans:</b> maliyet ve süre, rakiplerin en iyisine göre yüzde olarak eşit ağırlıkla tartılır; süre biraz artsa da maliyet daha çok düşüyorsa kabul edilir.</li>
-            <li><b>10'dan fazla kargo → en hızlı:</b> öncelik hepsini gününde dağıtmak; iş araçlara bölünür, son dönen araç en erken döner; ek araç ancak günü yeterince erken bitiriyorsa çıkar.</li>
+            <li><b>5 ve daha fazla kargo → fiyat / performans, fiyat öncelikli:</b> maliyet ve süre, rakiplerin en iyisine göre yüzde olarak tartılır; %1 maliyet %2 süreye denk. Arada kalınca ucuz olan seçilir: %1 ucuzluk için süre en fazla %2 uzayabilir.</li>
+            <li><b>En hızlı</b> (gün en erken bitsin; gerekirse ek araç) kendiliğinden seçilmez, çünkü müşterinin ilk baktığı ölçü maliyettir. Sunucu ayarında üst eşik verilirse (<code>fast-above</code>) çok yoğun günlerde devreye girer.</li>
           </ul>
           <p className="muted">Diğer yöntemler her zaman maliyete göre koşar; karşılaştırma tabanı değişmez.</p>
         </section>

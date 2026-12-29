@@ -335,6 +335,10 @@ BALANCED = "BALANCED"
 #   araç ancak günü ~5 dk erken bitiriyorsa çıkar ("araç kendini ödesin").
 SPREAD = 0.1
 SECONDS_PER_TL = 1.2
+# Dengeli (fiyat/performans) hedefte maliyetin süreye göre ağırlığı: %1 maliyet = %2 süre.
+# Arada kalınca ucuz olan seçilir: süre en fazla iki katı oranda uzuyorsa daha ucuz rota
+# kabul edilir (%5 ucuzluk için %10'a kadar uzama). Müşteriye görünen ilk ölçü maliyettir.
+COST_PRIORITY = 2.0
 
 
 def makespan_goal(problem: Problem) -> bool:
