@@ -16,6 +16,7 @@ describe('AlgorithmPage', () => {
     const strategy = screen.getByRole('region', { name: 'Otomatik strateji' });
     expect(strategy).toHaveTextContent('5 ve daha fazla kargo → fiyat / performans, fiyat öncelikli');
     expect(strategy).toHaveTextContent('%1 maliyet %2 süreye denk');
+    expect(strategy).toHaveTextContent('karşılaştırılan yöntemlerin en ucuzundan pahalı çıkmaz');
     expect(strategy).toHaveTextContent('kendiliğinden seçilmez');
     expect(screen.getByRole('region', { name: 'Depo yönlendirme' })).toHaveTextContent('yeri olan');
     const exact = screen.getByRole('region', { name: 'Kesin yöntemler ve laboratuvar' });

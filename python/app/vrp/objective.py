@@ -380,8 +380,16 @@ def combine(problem: Problem, route_objectives: Sequence[float], durations: Sequ
 
 
 def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> float:
+    """Algoritmaların küçülttüğü değer; bkz. `route_terms`."""
+    return route_terms(problem, vehicle, stops)[0]
+
+
+def route_terms(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) -> tuple[float, float]:
     """
-    Algoritmaların küçülttüğü değer. Maliyet modeli yoksa mesafe (Faz 2).
+    (amaç, para) — tek geçişten. Para = yakıt + sürücü + sabit gider (TL), cezasız;
+    fiyat bütçesi bununla denetlenir. Maliyet modeli yoksa para 0.
+
+    Amaç: algoritmaların küçülttüğü değer. Maliyet modeli yoksa mesafe (Faz 2).
 
     Boş rota 0'dır: kullanılmayan araç ne yakıt ne sabit gider yazar. Bu yüzden
     iki rotayı birleştirmek bir aracın sabit giderini kazandırır.
@@ -392,24 +400,24 @@ def route_objective(problem: Problem, vehicle: Vehicle, stops: Sequence[int]) ->
     # route_cost ile aynı hesap, ara nesne üretmeden: yerel arama ve SA bunu
     # yüz binlerce kez çağırır. İkisinin eşitliği testte sabitlenmiştir.
     if not stops:
-        return 0.0
+        return 0.0, 0.0
     w = walk(problem, stops)
     dist, clock = w.distance_m, w.clock_s
     c = problem.costs
     if c is None:
-        return clock if problem.goal == TIME else (
-            clock / problem.balance[1] if problem.goal == BALANCED and problem.balance is not None else dist)
-    base = (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
-            + w.paid_s * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day
-            + c.time_window_penalty * w.window_violation_s / 3600.0)
+        return (clock if problem.goal == TIME else (
+            clock / problem.balance[1] if problem.goal == BALANCED and problem.balance is not None else dist)), 0.0
+    money = (dist * vehicle.fuel_l_per_100km / 100_000.0 * c.fuel_price_per_l
+             + w.paid_s * c.driver_cost_per_hour / 3600.0 + vehicle.fixed_cost_per_day)
+    base = money + c.time_window_penalty * w.window_violation_s / 3600.0
     if problem.goal == BALANCED and problem.balance is not None:
         cost_ref, time_ref = problem.balance
-        return (base + c.priority_penalty * w.weighted / 3600.0) / cost_ref + clock / time_ref
+        return (base + c.priority_penalty * w.weighted / 3600.0) / cost_ref + clock / time_ref, money
     if problem.goal == TIME:
         # Süre hedefinin rota payı: rota süresi + paranın süre karşılığı (SPREAD ile
         # çarpılınca SECONDS_PER_TL olur). Asıl amaç (son dönen araç) `combine` ile kurulur.
-        return clock + SECONDS_PER_TL / SPREAD * base
-    return base + c.priority_penalty * w.weighted / 3600.0
+        return clock + SECONDS_PER_TL / SPREAD * base, money
+    return base + c.priority_penalty * w.weighted / 3600.0, money
 
 
 def solution_objective(problem: Problem, solution: Solution) -> float:

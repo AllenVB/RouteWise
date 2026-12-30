@@ -21,12 +21,13 @@ from __future__ import annotations
 import math
 
 from ..model import Problem, Route, Solution
-from ..objective import SPREAD, combine, fairness_goal, makespan_goal, route_duration, route_objective
+from ..objective import SPREAD, combine, fairness_goal, fairness_money, makespan_goal, route_duration, route_terms
 
 Changes = dict[int, list[int]]
 
 _EPS_KG = 1e-6
 _EPS_S = 1e-6
+_EPS_TRY = 1e-6
 
 
 class RouteSet:
@@ -36,7 +37,9 @@ class RouteSet:
         self.p = problem
         self.routes = [list(r) for r in routes]
         self.load = [self._load(r) for r in self.routes]
-        self.cost = [route_objective(problem, v, r) for v, r in zip(problem.vehicles, self.routes, strict=True)]
+        terms = [route_terms(problem, v, r) for v, r in zip(problem.vehicles, self.routes, strict=True)]
+        self.cost = [t[0] for t in terms]
+        self.money = [t[1] for t in terms]   # TL, cezasız: fiyat bütçesi bununla denetlenir
         self.dur = [route_duration(problem, r) for r in self.routes]
         self._makespan = makespan_goal(problem)
         self._fair = fairness_goal(problem)
@@ -54,11 +57,21 @@ class RouteSet:
     def total(self) -> float:
         return combine(self.p, self.cost, self.dur)
 
+    @property
+    def money_total(self) -> float:
+        return sum(self.money)
+
+    @property
+    def price_total(self) -> float:
+        """Fiyat bütçesinin ölçtüğü değer: para + adil iş yükü cezası (TL)."""
+        return self.money_total + fairness_money(self.p, self.dur)
+
     def delta(self, changes: Changes) -> float | None:
         """Amaçtaki değişim; olursuz hamle için None."""
         d = 0.0
         new_dur: dict[int, float] = {}
         new_cost: dict[int, float] = {}
+        money_d = 0.0
         cap = self.p.max_stops_per_route
         for k, stops in changes.items():
             vehicle = self.p.vehicles[k]
@@ -66,7 +79,7 @@ class RouteSet:
                 return None
             if cap is not None and len(stops) > cap:
                 return None      # kuryeye düşen durak sayısı sınırı aşıyor
-            c = route_objective(self.p, vehicle, stops)
+            c, money = route_terms(self.p, vehicle, stops)
             if not math.isfinite(c):
                 return None      # yolu olmayan bacak
             duration = route_duration(self.p, stops)
@@ -74,8 +87,17 @@ class RouteSet:
             if limit is not None and duration > limit + _EPS_S:
                 return None      # çalışma gününe sığmıyor
             d += c - self.cost[k]
+            money_d += money - self.money[k]
             new_dur[k] = duration
             new_cost[k] = c
+        budget = self.p.money_cap
+        if budget is not None:
+            price_d = money_d
+            if self._fair:
+                durs = [new_dur.get(k, x) for k, x in enumerate(self.dur)]
+                price_d += fairness_money(self.p, durs) - fairness_money(self.p, self.dur)
+            if price_d > _EPS_TRY and self.price_total + price_d > budget + _EPS_TRY:
+                return None      # fiyat bütçesini aşıyor (bütçe üstündeyse fiyat artamaz)
         if self._fair:
             costs = [new_cost.get(k, x) for k, x in enumerate(self.cost)]
             durs = [new_dur.get(k, x) for k, x in enumerate(self.dur)]
@@ -90,7 +112,7 @@ class RouteSet:
         for k, stops in changes.items():
             self.routes[k] = list(stops)
             self.load[k] = self._load(stops)
-            self.cost[k] = route_objective(self.p, self.p.vehicles[k], stops)
+            self.cost[k], self.money[k] = route_terms(self.p, self.p.vehicles[k], stops)
             self.dur[k] = route_duration(self.p, stops)
 
     def to_solution(self, algorithm: str, computation_time_ms: float = 0.0) -> Solution:

@@ -91,6 +91,7 @@ export function AlgorithmPage() {
             <li><b>5 ve daha fazla kargo → fiyat / performans, fiyat öncelikli:</b> maliyet ve süre, rakiplerin en iyisine göre yüzde olarak tartılır; %1 maliyet %2 süreye denk. Arada kalınca ucuz olan seçilir: %1 ucuzluk için süre en fazla %2 uzayabilir.</li>
             <li><b>En hızlı</b> (gün en erken bitsin; gerekirse ek araç) kendiliğinden seçilmez, çünkü müşterinin ilk baktığı ölçü maliyettir. Sunucu ayarında üst eşik verilirse (<code>fast-above</code>) çok yoğun günlerde devreye girer.</li>
           </ul>
+          <p><b>Fiyat bütçesi:</b> RouteWise önce en ucuz rotayı bulur; teslimat saatlerini ve süreyi ancak fiyatı en fazla %2 aşarak iyileştirir. Hiçbir zaman karşılaştırılan yöntemlerin en ucuzundan pahalı çıkmaz.</p>
           <p className="muted">Diğer yöntemler her zaman maliyete göre koşar; karşılaştırma tabanı değişmez.</p>
         </section>
 
