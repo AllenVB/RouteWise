@@ -7,6 +7,14 @@ RouteWise — projenin kendi algoritması (mimari §8).
 Karşılaştırılan yöntemlerin çözümleri başlangıç olarak kullanıldığından ve
 sonraki adımlar yalnızca iyileştirdiğinden RouteWise hiçbirinden pahalı çıkmaz.
 
+Fiyat önceliği (maliyet ve dengeli hedef, amaçta para dışı ceza varsa): saat aralığı
+ve öncelik cezası para değildir; onlar uğruna sessizce pahalı rota seçilmesin diye
+arama iki adımdır. Önce cezalar kapalı en ucuz rota bulunur; sonra asıl amaç bir
+fiyat bütçesi içinde iyileştirilir: bütçe = en ucuz rotanın %PRICE_SLACK fazlası,
+ama hiçbir zaman en ucuz karşılaştırılan yöntemin fiyatından fazla değil. (Bütçe
+yokken 31 duraklı demo gününde RouteWise, aralıklara uymak için Clarke-Wright'tan
+₺30 pahalı çıkıyordu; bütçeyle hem ucuz hem aralıklara daha uygun.)
+
 Hamleler: 2-opt, relocate, exchange, Or-opt, 2-opt* (kuyruk takası), araç takası
 (karışık filoda rotayı ekonomik araca geçirme); SA ayrıca boz ve yeniden kur
 kullanır. Karışık filolu 80 duraklı örneklerde son üçü maliyeti ortalama ~%1,4
@@ -28,7 +36,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .construction.insertion import insert_cheapest, insertion_fleet
 from .construction.naive import naive_fleet
@@ -41,6 +49,10 @@ from .metaheuristic import ruin_recreate
 from .metaheuristic.simulated_annealing import RANDOM_OPERATORS, AnnealParams, RandomMove, anneal
 from .model import InfeasibleError, Problem
 from .objective import COST_PRIORITY, route_duration
+
+# Fiyat bütçesi: asıl amaç, en ucuz bulunan rotadan en fazla bu oranda pahalı olabilir.
+PRICE_SLACK = 0.02
+_EPS_TRY = 1e-6
 
 
 @dataclass(frozen=True)
@@ -90,11 +102,57 @@ def routewise(
     if problem.goal == "BALANCED":
         problem = problem.with_goal("BALANCED", _balance_refs(problem, stops))
     ls_ops = variant.local_operators()
+    rng = random.Random(seed)
+    if _price_first(problem):
+        return _within_price_budget(problem, stops, rng, params, variant, ls_ops)
     rs = _best_start(problem, stops, variant.multi_start, ls_ops)
+    _improve(rs, rng, params, variant, ls_ops)
+    return rs
+
+
+def _improve(rs: RouteSet, rng: random.Random, params: AnnealParams, variant: Variant,
+             ls_ops: tuple[Neighborhood, ...]) -> None:
     if variant.anneal:
-        anneal(rs, random.Random(seed), params, operators=variant.anneal_operators())
+        anneal(rs, rng, params, operators=variant.anneal_operators())
     if variant.polish:
         local_search(rs, ls_ops)
+
+
+def _price_first(problem: Problem) -> bool:
+    """Fiyat dışı bir şey de tartılıyorsa: dengeli hedef ya da saat aralığı / öncelik cezası."""
+    c = problem.costs
+    if c is None or problem.goal not in ("COST", "BALANCED"):
+        return False
+    return problem.goal == "BALANCED" or c.time_window_penalty > 0 or c.priority_penalty > 0
+
+
+def _within_price_budget(problem: Problem, stops: Sequence[int], rng: random.Random, params: AnnealParams,
+                         variant: Variant, ls_ops: tuple[Neighborhood, ...]) -> RouteSet:
+    """
+    Fiyat = para + adil iş yükü cezası (iş yükü dengesi şirketin bilerek ödediği bedeldir;
+    bütçe onu bozmasın).
+
+    1. En ucuz rota: saat aralığı ve öncelik cezası kapalı, yalnızca fiyat küçültülür
+       (SA bütçesinin yarısı).
+    2. Bütçe = min(en ucuz rota × (1 + PRICE_SLACK), en ucuz karşılaştırılan yöntemin fiyatı).
+       Asıl amaç bu bütçe içinde, 1. adımın rotasından başlayarak iyileştirilir.
+
+    1. adımın rotası bütçenin içinde olduğundan aday hep vardır; sonuç bütçeyi aşmaz.
+    """
+    assert problem.costs is not None
+    half = replace(params, iterations=params.iterations // 2)
+    rest = replace(params, iterations=params.iterations - half.iterations)
+
+    price_only = replace(problem, goal="COST", balance=None, costs=replace(
+        problem.costs, time_window_penalty=0.0, priority_penalty=0.0))
+    cheapest = _best_start(price_only, stops, variant.multi_start, ls_ops)
+    _improve(cheapest, rng, half, variant, ls_ops)
+
+    rivals = [RouteSet(price_only, routes).price_total for routes in _compared_starts(price_only, stops)]
+    budget = min([cheapest.price_total * (1.0 + PRICE_SLACK), *rivals])
+    budgeted = replace(problem, money_cap=budget)
+    rs = _best_start(budgeted, stops, variant.multi_start, ls_ops, first=cheapest.routes)
+    _improve(rs, rng, rest, variant, ls_ops)
     return rs
 
 
@@ -130,7 +188,8 @@ def _compared_starts(as_compared: Problem, stops: Sequence[int]) -> Iterator[lis
 
 
 def _best_start(problem: Problem, stops: Sequence[int], multi_start: bool = True,
-                operators: tuple[Neighborhood, ...] = OPERATORS) -> RouteSet:
+                operators: tuple[Neighborhood, ...] = OPERATORS,
+                first: list[list[int]] | None = None) -> RouteSet:
     """
     Çok başlangıçlı kurulum: karşılaştırılan her kurucu çözüm (Clarke-Wright, en
     yakın komşu, geliş sırası) yerel aramayla iyileştirilir, en düşük amaçlı olan
@@ -139,16 +198,23 @@ def _best_start(problem: Problem, stops: Sequence[int], multi_start: bool = True
 
     Olursuz kurulan başlangıç (ör. sıkı çalışma gününde geliş sırası) atlanır;
     Clarke-Wright her zaman olurludur ve ilk adaydır.
+
+    `first`: kuruculardan önce denenen aday (fiyat önceliğinde en ucuz rota). Fiyat
+    bütçesi varsa bütçe içindeki aday, amacı düşük olsa da bütçe dışındakini geçer.
     """
     # Kurucular karşılaştırma koşularıyla birebir aynı olsun: onlar hep maliyet hedefiyle kurulur.
     best: RouteSet | None = None
-    for routes in _compared_starts(problem.with_goal("COST"), stops):
+    if first is not None:
+        best = RouteSet(problem, first)
+        local_search(best, operators)
+    # Olurluluk bütçesiz denetlenir: bütçe üstündeki aday da başlayabilir, arama onu bütçeye indirir.
+    for routes in _compared_starts(replace(problem.with_goal("COST"), money_cap=None), stops):
+        if not multi_start and best is not None:
+            break                 # ablasyon: yalnızca ilk aday (Clarke-Wright ya da `first`)
         rs = RouteSet(problem, routes)
         local_search(rs, operators)
-        if best is None or rs.total < best.total - 1e-9:
+        if best is None or _better(rs, best):
             best = rs
-        if not multi_start:
-            break                 # ablasyon: yalnızca ilk aday (Clarke-Wright)
     if best is None:
         # Karşılaştırılan kurucuların hiçbiri olurlu değil (ör. sıkı sert aralık): sıralı
         # en ucuz ekleme dener; o da kuramazsa girdi bu filoyla çözülemez.
@@ -156,6 +222,18 @@ def _best_start(problem: Problem, stops: Sequence[int], multi_start: bool = True
         local_search(rs, operators)
         best = rs
     return best
+
+
+def _better(a: RouteSet, b: RouteSet) -> bool:
+    fits_a, fits_b = _fits_budget(a), _fits_budget(b)
+    if fits_a != fits_b:
+        return fits_a
+    return a.total < b.total - 1e-9
+
+
+def _fits_budget(rs: RouteSet) -> bool:
+    cap = rs.p.money_cap
+    return cap is None or rs.price_total <= cap + _EPS_TRY
 
 
 def _within(touched: set[int]) -> tuple[Neighborhood, ...]:

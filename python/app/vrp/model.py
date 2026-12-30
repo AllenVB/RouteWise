@@ -113,6 +113,11 @@ class Problem:
     # süreye ve sürücü ücretine yazılır), aralık sonundan sonra varmak olursuzdur.
     # False: esnek aralık (ceza) — günlük planlamanın davranışı.
     hard_windows: bool = False
+    # Fiyat bütçesi (TL): çözümün fiyatı (para = yakıt + sürücü + sabit gider, artı adil
+    # iş yükü cezası; saat aralığı ve öncelik cezası hariç) bunu aşamaz. Bütçenin
+    # üstündeki çözüm yalnızca fiyatını artırmayan hamle yapabilir; böylece arama
+    # bütçeye iner ve bir daha çıkmaz. None: bütçe yok.
+    money_cap: float | None = None
 
     def with_goal(self, goal: str, balance: tuple[float, float] | None = None) -> Problem:
         if goal == self.goal and balance == self.balance:

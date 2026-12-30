@@ -279,6 +279,7 @@ Hazır çözücü (OR-Tools vb.) kullanılmaz.
 | Yerel arama — rotalar arası | **relocate, exchange, Or-opt, 2-opt\*** (kuyruk takası), **araç takası** (karışık filo) |
 | Metasezgisel | **Simulated annealing** (tohumlanmış, sıcak başlangıçlı); ek büyük komşuluk: **boz ve yeniden kur** |
 | Hedef | maliyet (varsayılan), süre ya da ikisi birlikte (rakiplerin en iyisine göre yüzde, fiyat öncelikli: %1 maliyet = %2 süre) |
+| Fiyat bütçesi | maliyet ve dengeli hedefte iki adım: önce cezasız en ucuz rota, sonra asıl amaç fiyat ≤ min(en ucuz × 1,02, en ucuz karşılaştırılan yöntem) içinde (`PRICE_SLACK`, `Problem.money_cap`); fiyat = para + adil iş yükü cezası |
 | Olurluluk | her hamlede kapasite ve maksimum rota süresi kontrol edilir |
 
 Pencereler esnek olduğu için savings ve 2-opt geçerli kalır: hamle hiçbir zaman olurluluğu

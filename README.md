@@ -54,6 +54,9 @@ kendi günlük planında dağıtır (`/firma/depolar`, Rota sayfasında depo se�
 (`routewise.goal-policy`): 5'in altı en düşük maliyet, gerisi fiyat öncelikli
 fiyat/performans (%1 maliyet = %2 süre; arada kalınca ucuz olan seçilir). "En hızlı" hedef
 (son dönen araç en erken dönsün) kendiliğinden seçilmez; `fast-above` verilirse yoğun günlerde açılır.
+**Fiyat bütçesi:** saat aralığı ve öncelik cezası para değildir; RouteWise önce en ucuz rotayı
+bulur, sonra bunları fiyatı en fazla %2 aşarak iyileştirir ve hiçbir zaman karşılaştırılan
+yöntemlerin en ucuzundan pahalı çıkmaz.
 
 Müşteri zaman penceresi **esnektir**: firma ya da alıcı sabah/öğle/akşam seçer, pencere
 dışı varış amaç fonksiyonuna TL/saat ceza yazar (günlük planlamada sert pencere yok; sert
