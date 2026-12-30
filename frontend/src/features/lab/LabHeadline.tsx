@@ -105,9 +105,7 @@ export function LabHeadline() {
       <ul>
         {items.map((t) => <li key={t}>{t}</li>)}
       </ul>
-      <p className="muted">
-        Cümleler aşağıdaki hazır deney sonuçlarından hesaplanır; deney yeniden koşunca kendiliğinden güncellenir.
-      </p>
+      <p className="muted">Aşağıdaki deney sonuçlarından otomatik yazılır.</p>
     </section>
   );
 }

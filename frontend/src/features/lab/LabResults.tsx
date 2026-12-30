@@ -8,6 +8,7 @@ function SummaryTable({ label, summary, vehicles }: {
 }) {
   return (
     <div className="table-wrap">
+      <p className="muted">Her satır bir yöntem. <b>Sapma</b>: en iyi bilinen çözümden yüzde kaç uzun yol — küçük olan iyi.</p>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -32,9 +33,6 @@ function SummaryTable({ label, summary, vehicles }: {
           ))}
         </tbody>
       </table>
-      <p className="muted">
-        Sapma: en iyi bilinenden yüzde kaç uzun yol. Yöntemler içinde en iyi: kaç örnekte en iyi sonucu bu yöntem buldu.
-      </p>
     </div>
   );
 }
@@ -43,6 +41,7 @@ function TestsTable({ label, tests }: { label: string; tests: LabPaired[] }) {
   if (tests.length === 0) return null;
   return (
     <div className="table-wrap">
+      <p className="muted"><b>p &lt; 0,05</b> ise fark şans değil, gerçek sayılır.</p>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -65,10 +64,6 @@ function TestsTable({ label, tests }: { label: string; tests: LabPaired[] }) {
           ))}
         </tbody>
       </table>
-      <p className="muted">
-        p: gerçekte fark yokken bu kadar fark görme olasılığı (0,05'ten küçükse fark anlamlı). Sonuç tek yönlü okunur: "fark kanıtlanamadı",
-        aday daha iyi değil demektir; eşit demek değildir.
-      </p>
     </div>
   );
 }
@@ -113,17 +108,23 @@ function InstanceTable({ label, block, methods }: { label: string; block: LabBlo
   );
 }
 
-function gapChart(title: string, summary: Record<string, LabSummary>) {
+function gapChart(title: string, summary: Record<string, LabSummary>, highlight = anyLabel('ROUTEWISE')) {
   const data = Object.entries(summary)
     .filter(([, s]) => s.meanGapPct != null)
     .map(([m, s]) => ({ name: anyLabel(m), value: s.meanGapPct ?? 0 }));
-  return <BarMetricChart title={title} unit="%" data={data} scale="sqrt" />;
+  return (
+    <BarMetricChart title={title} unit="%" data={data} scale="sqrt" better="lower" highlight={highlight}
+      note="Her yöntem en iyi bilinen çözümden ortalama yüzde kaç uzun yol gidiyor." />
+  );
 }
 
 function WeightsChart({ title, weights }: { title: string; weights: Record<string, number> | undefined }) {
   if (!weights || Object.keys(weights).length === 0) return null;
   const data = Object.entries(weights).map(([k, v]) => ({ name: operatorLabel[k] ?? k, value: v }));
-  return <BarMetricChart title={title} unit="" data={data} />;
+  return (
+    <BarMetricChart title={title} unit="" data={data} better="higher"
+      note="ALNS hangi söküp-yerleştirme yolunu ne kadar başarılı buldu." />
+  );
 }
 
 /**
@@ -135,21 +136,19 @@ export function LabResults({ data }: { data: Results }) {
   return (
     <>
       <p className="muted">
-        Üretildi: {new Date(data.generatedAt).toLocaleString('tr-TR')} · tohumlar {data.seeds.join(', ')} (rastgele
-        yöntemlerde her örnek her tohumla, tabloda medyan) · bütçe: tavlama {formatNum(data.budgets.annealIterations)},
-        ALNS {formatNum(data.budgets.alnsIterations)}, tabu {formatNum(data.budgets.tabuIterations)} adım.
+        Üretildi: {new Date(data.generatedAt).toLocaleString('tr-TR')} · tohumlar {data.seeds.join(', ')} · adım bütçesi:
+        tavlama {formatNum(data.budgets.annealIterations)}, ALNS {formatNum(data.budgets.alnsIterations)}, tabu {formatNum(data.budgets.tabuIterations)}.
       </p>
 
       {data.cvrp && (
         <section className="card stack" aria-label="CVRP sonuçları">
           <h2>CVRPLIB A seti — kapasiteli araç rotalama</h2>
           <p>
-            27 örnek, 31–79 müşteri, hepsinin <b>kanıtlı optimumu</b> (daha iyisi olmadığı ispatlı) yayımlanmış. Sapma = (bulunan mesafe − optimum) /
-            optimum. Filo: optimumdaki araç sayısı + {data.fleetSlack}.
+            27 hazır problem (31–79 müşteri); her birinin en kısa çözümü biliniyor. Soru: her yöntem bu en kısa çözüme ne kadar yaklaşıyor?
           </p>
           <SummaryTable label="CVRP özet" summary={data.cvrp.summary} vehicles />
           {gapChart('CVRP — optimumdan ortalama sapma', data.cvrp.summary)}
-          <h3>Anlamlılık testleri (fark tesadüf mü? α = 0,05)</h3>
+          <h3>Fark şans mı?</h3>
           <TestsTable label="CVRP anlamlılık" tests={data.cvrp.tests} />
           <InstanceTable label="CVRP örnekleri" block={data.cvrp} methods={methods} />
           <WeightsChart title="ALNS — operatörlerin son ağırlığı (CVRP ortalaması)" weights={data.cvrp.alnsWeights} />
@@ -160,15 +159,11 @@ export function LabResults({ data }: { data: Results }) {
         <section className="card stack" aria-label="VRPTW sonuçları">
           <h2>Solomon — sert saat aralıklı rotalama (VRPTW)</h2>
           <p>
-            56 örnek, 100 müşteri: C (kümelenmiş), R (rastgele), RC (karma); 1 dar, 2 geniş aralık. Literatürde amaç önce
-            <b> araç sayısı</b>, sonra mesafedir: burada her araç {formatNum(data.vehicleWeight)} birim mesafe sayılır.
-            Sapma yalnız mesafeye bakar: en iyi bilinenden <b>fazla</b> araç kullanan çözüm daha kısa yol gidip eksi
-            sapma alabilir, bu yüzden sapmayı araç sütunuyla birlikte okuyun. "En iyi bilinene eşit" sayılması için
-            mesafe en iyi bilinenden uzun olmamalı ve araç sayısı ondan fazla olmamalıdır. Yöntemlerin asıl sıralaması
-            araç ağırlıklı amaçtır: aşağıdaki testler onu sınar.
+            56 hazır problem, 100 müşteri; her müşterinin bir teslim saati var. Burada önce <b>az araç</b>, sonra kısa yol
+            iyidir. Fazla araçla daha kısa yol gidilebilir: sapmayı araç sütunuyla birlikte okuyun.
           </p>
           <SummaryTable label="VRPTW özet" summary={data.vrptw.summary} vehicles />
-          <h3>Anlamlılık testleri (araç ağırlıklı amaç üzerinden)</h3>
+          <h3>Fark şans mı? (araç sayısı dahil)</h3>
           <TestsTable label="VRPTW anlamlılık" tests={data.vrptw.tests} />
           <InstanceTable label="VRPTW örnekleri" block={data.vrptw} methods={Object.keys(data.vrptw.summary)} />
           <WeightsChart title="ALNS — operatörlerin son ağırlığı (VRPTW ortalaması)" weights={data.vrptw.alnsWeights} />
@@ -177,24 +172,22 @@ export function LabResults({ data }: { data: Results }) {
 
       {data.ablation && (
         <section className="card stack" aria-label="Ablasyon">
-          <h2>Ablasyon (parça çıkarma deneyi) — RouteWise'ın hangi parçası ne kazandırıyor</h2>
+          <h2>RouteWise'ın hangi parçası ne kazandırıyor?</h2>
           <p>
-            Aynı 27 CVRP örneğinde RouteWise'ın bir bileşeni kapatılır, kalan her şey aynı kalır. Tam sürüme göre kötüleşme
-            o bileşenin katkısıdır; testler "tam sürüm, bileşensiz sürümden daha iyi mi" sorusunu sınar.
+            RouteWise'ın bir parçası kapatılıp aynı problemler yeniden çözülür. Sonuç kötüleşiyorsa o parça işe yarıyor demektir.
           </p>
           <SummaryTable label="Ablasyon özet" summary={data.ablation.summary} vehicles={false} />
-          {gapChart('Ablasyon — optimumdan ortalama sapma', data.ablation.summary)}
+          {gapChart('Parçası kapatılmış RouteWise — optimumdan ortalama sapma', data.ablation.summary, anyLabel('FULL'))}
           <TestsTable label="Ablasyon anlamlılık" tests={data.ablation.tests} />
         </section>
       )}
 
       {data.fleet && (
         <section className="card stack" aria-label="Filo büyüklüğü">
-          <h2>Bulgu: filo büyüklüğünün etkisi</h2>
-          <p>
-            Aynı CVRP örnekleri, iki filo: optimumdaki araç sayısı + {data.fleetSlack} ve "sınırsız" (müşteri sayısı kadar
-            araç). Büyük filo arama alanını büyütür: boş araçlara yapılan hamleler de denenir. Sapma iki filoda
-            yakınsa yöntem filo büyüklüğüne duyarsızdır; bedeli süre sütununda görünür.
+          <h2>Araç sayısı artınca ne olur?</h2>
+          <p className="muted">
+            Aynı problemler iki filoyla: gereken araç + {data.fleetSlack} ve sınırsız. Sapma yakınsa yöntem filo büyüklüğünden
+            etkilenmiyor; bedeli süre sütununda.
           </p>
           <div className="table-wrap">
             <table aria-label="Filo karşılaştırması">
@@ -223,12 +216,9 @@ export function LabResults({ data }: { data: Results }) {
       {data.windows && (
         <section className="card stack" aria-label="Sert ve esnek aralık">
           <h2>Sert ve esnek saat aralığı</h2>
-          <p>
-            Aynı Solomon örnekleri, RouteWise ile iki modelde: <b>sert</b> (erken gelen bekler, geç kalmak yasak) ve
-            RouteWise'ın günlük planlamada kullandığı <b>esnek</b> model (aralığın dışına, erken ya da geç, dakika başı
-            ceza; araç beklemez). İki model farklı problemdir: esnek modelde erken varmak da cezalı olduğundan sert
-            modelin "erken gel, bekle" çözümü orada ucuz değildir. Esnek model genelde daha az araçla kapatır; bedeli
-            uzayan yol ve aralık dışında kalan teslimlerdir.
+          <p className="muted">
+            <b>Sert</b>: geç kalmak yasak. <b>Esnek</b> (günlük planlama): aralık dışı dakika başı cezalı. Esnek model
+            genelde daha az araç kullanır; bedeli aralık dışında kalan teslimlerdir.
           </p>
           <div className="table-wrap">
             <table aria-label="Aralık modelleri">
@@ -254,13 +244,11 @@ export function LabResults({ data }: { data: Results }) {
 
       {data.robustness && (
         <section className="card stack" aria-label="Dayanıklılık">
-          <h2>Monte Carlo dayanıklılık — plan sahada tutar mı</h2>
-          <p>
-            Plan yapılırken süreler kesin varsayılır; sahada yol süresi (değişim katsayısı: ortalamadan tipik sapma,
-            %{formatNum(data.robustness.noise.travelCv * 100)}), teslim süresi (%{formatNum(data.robustness.noise.serviceCv * 100)})
-            ve günün genel temposu (%{formatNum(data.robustness.noise.dayCv * 100)}) dalgalanır. Her plan
-            {' '}{formatNum(data.robustness.noise.samples)} gün yeniden yürütülür. <b>Tampon</b> (güvenlik payı): plan süreleri (1 + tampon) ile
-            yapılır; daha çok araç ve yol pahasına zamanında varış artar.
+          <h2>Plan sahada tutar mı?</h2>
+          <p className="muted">
+            Plan {formatNum(data.robustness.noise.samples)} kez, trafik ve teslim süreleri rastgele dalgalanarak yeniden yürütülür
+            (yol ±%{formatNum(data.robustness.noise.travelCv * 100)}, teslim ±%{formatNum(data.robustness.noise.serviceCv * 100)}).
+            <b> Tampon</b>: plana eklenen güvenlik payı; zamanında varışı artırır, araç ister.
           </p>
           <div className="table-wrap">
             <table aria-label="Dayanıklılık sonuçları">
@@ -297,10 +285,9 @@ export function LabResults({ data }: { data: Results }) {
       {data.exact && (
         <section className="card stack" aria-label="Kesin yöntemler">
           <h2>Kesin yöntemler — DFS ve Held-Karp</h2>
-          <p>
-            Tek araç, aynı duraklar. İkisi de gerçek optimumu verir (her satırda aynı amaç değeri denetlenir); fark hesap
-            süresinde. DFS dal-sınır ile (umutsuz dalları erken keser) sıraları dener, en kötü durumda n! büyür; Held-Karp alt kümeler üzerinden
-            (ara sonuçları saklayarak) 2ⁿ·n² adımda biter.
+          <p className="muted">
+            İkisi de tek araçta kesin en iyi sırayı bulur; fark hızdadır. DFS bütün sıraları dener, Held-Karp ara sonuçları
+            saklar ve çok daha az adım atar.
           </p>
           <div className="table-wrap">
             <table aria-label="Kesin yöntem süreleri">

@@ -165,7 +165,8 @@ function ExperimentResult({ e }: { e: Experiment }) {
               </table>
             </div>
           )}
-          <BarMetricChart title="Optimumdan sapma (ortalama)" unit="%"
+          <BarMetricChart title="Optimumdan sapma (ortalama)" unit="%" better="lower" highlight="RouteWise"
+            note="Her yöntem en iyi çözümden ortalama yüzde kaç pahalı."
             data={s.algorithms.map((a) => ({ name: tourLabel[a.algorithm], value: a.meanGapPct }))} />
         </>
       )}

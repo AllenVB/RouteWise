@@ -53,10 +53,8 @@ export function DepotTransferPage() {
         <section className="card stack" aria-label="Tek depo önerisi">
           <h2>Tek depo önerisi · {formatDate(date)}</h2>
           <p className="muted">
-            Günün paketleri için iki düzen RouteWise ile hesaplanır: her depo kendi paketini dağıtır, ya da paketler tek
-            depoya aktarılıp oradan dağıtılır. Seçim paket sayısına göre: az pakette en ucuzu (genelde tek depo); diğer
-            günlerde fiyat öncelikli: maliyet ve bitiş birlikte tartılır, arada kalınca ucuz olan seçilir. Tek
-            depoda aktarma seferlerinin maliyeti ve süresi de eklenir.
+            Paketler mi her depodan ayrı dağıtılsın, yoksa tek depoda toplansın mı? İkisi de hesaplanır, ucuz olan önerilir
+            (aktarma seferinin bedeli dahil).
           </p>
           <div>
             <button type="button" className="primary" disabled={plan.isFetching} onClick={() => { setDone(null); if (asked) void plan.refetch(); else setAsked(true); }}>
@@ -110,6 +108,7 @@ function Proposal({ plan, busy, onApply }: { plan: ConsolidationPlan; busy: bool
       ) : (
         <div className="alert info" role="status">Mevcut düzen korunuyor; aktarma önerilmiyor.</div>
       )}
+      <p className="muted">İlk satır bugünkü düzen; diğerleri paketlerin o depoda toplandığı hâl. Toplam = dağıtım + aktarma.</p>
       <div className="table-wrap">
         <table aria-label="Senaryolar">
           <thead>

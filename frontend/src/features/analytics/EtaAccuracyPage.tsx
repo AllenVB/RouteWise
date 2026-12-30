@@ -43,8 +43,7 @@ export function EtaAccuracyPage() {
       {d && (
         <div className="stack">
           <p className="muted">
-            {shortDate(d.from)} – {shortDate(d.to)} · sevk edilmiş planlarda teslim edilen duraklar. ±{d.toleranceMin} dk
-            sapma zamanında sayılır.
+            {shortDate(d.from)} – {shortDate(d.to)} · teslim edilen duraklar. Plandan ±{d.toleranceMin} dk sapma zamanında sayılır.
           </p>
           {d.overall.stops === 0 ? (
             <div className="card empty">Bu aralıkta teslim edilmiş durak yok.</div>
@@ -65,6 +64,7 @@ export function EtaAccuracyPage() {
 
               <section className="card stack" aria-label="Kuryeler">
                 <h2 style={{ margin: 0 }}>Kurye bazında</h2>
+                <span className="muted">Her kurye plana ne kadar uydu: zamanında oranı yüksek, sapma küçük olan iyi.</span>
                 <div className="table-wrap">
                   <table>
                     <thead><tr><th>Kurye</th><th>Durak</th><th>Zamanında</th><th>Ortalama sapma</th><th>Kapıda geçen süre</th></tr></thead>
@@ -86,7 +86,7 @@ export function EtaAccuracyPage() {
               <div className="grid-2">
                 <section className="card stack" aria-label="Saatlere göre">
                   <h2 style={{ margin: 0 }}>Gün içinde</h2>
-                  <span className="muted">Planlanan varış saatine göre ortalama sapma: gün ilerledikçe gecikme birikiyor mu?</span>
+                  <span className="muted">Gün ilerledikçe gecikme birikiyor mu? Sapma sıfıra yakın olan iyi.</span>
                   <table>
                     <thead><tr><th>Saat</th><th>Durak</th><th>Ortalama sapma</th></tr></thead>
                     <tbody>
@@ -106,10 +106,7 @@ export function EtaAccuracyPage() {
                     Planlanan ortalama <b>{min(d.meanPlannedServiceMin)}</b>, ölçülen ortalama{' '}
                     <b>{min(d.meanObservedServiceMin)}</b> ({d.observedServiceStops} ölçüm).
                   </p>
-                  <span className="muted">
-                    Ölçüm, iki ardışık teslim dokunuşu arasından planlanan yol süresi düşülerek yapılır. Bir adreste en az iki
-                    ölçüm olunca sonraki planlar o adres için son 10 ölçümün medyanını kullanır.
-                  </span>
+                  <span className="muted">Kuryenin kapıda gerçekte ne kadar beklediği; sonraki planlar bu ölçümü kullanır.</span>
                 </section>
               </div>
             </>
@@ -139,6 +136,7 @@ function DrivenCostSection({ from, to }: { from: string; to: string }) {
   return (
     <section className="card stack" aria-label="Planlanan ve sürülen" style={{ marginTop: 16 }}>
       <h2 style={{ margin: 0 }}>Planlanan ve sürülen maliyet</h2>
+      <span className="muted">Plan ile kuryenin gerçekte sürdüğü yol: ok solunda plan, sağında gerçek. Fark küçükse plan sahada tuttu.</span>
       {q.isPending && <div className="empty">Yükleniyor…</div>}
       {q.error && <div role="alert" className="alert danger">{q.error.message}</div>}
       {d && (d.planned === null || d.driven === null ? (
@@ -173,10 +171,7 @@ function DrivenCostSection({ from, to }: { from: string; to: string }) {
           {d.unmeasured > 0 && (
             <span className="muted">{d.unmeasured} tamamlanmış rota ölçülemedi (kapanış yok ya da yol ağında kopuk bacak).</span>
           )}
-          <span className="muted">
-            Sürülen yol kuryenin kapatma sırasıdır: depo → kapanan duraklar → depo, kendi yol ağımızdan. Süre ilk ve son kapanış
-            arası ölçülür; depodan ilk durağa ve son duraktan depoya dönüş serbest akış sayılır. CO₂ yakıttan tahmindir.
-          </span>
+          <span className="muted">Sürülen yol, kuryenin durakları kapattığı sıradan hesaplanır.</span>
         </>
       ))}
     </section>
@@ -195,6 +190,7 @@ function TrafficSection() {
   return (
     <section className="card stack" aria-label="Saate göre trafik" style={{ marginTop: 16 }}>
       <h2 style={{ margin: 0 }}>Saate göre trafik</h2>
+      <span className="muted">Geçmiş teslimatlardan öğrenilen yavaşlama: ×1,3 = o saatte yol %30 uzun sürüyor.</span>
       {q.isPending && <div className="empty">Yükleniyor…</div>}
       {q.error && <div role="alert" className="alert danger">{q.error.message}</div>}
       {p && !p.enabled && <div className="empty">Trafik öğrenmesi kapalı: planlar serbest akış süresiyle yapılıyor.</div>}
@@ -216,12 +212,7 @@ function TrafficSection() {
           </tbody>
         </table>
       )}
-      {p && (
-        <span className="muted">
-          Son {p.lookbackDays} günün ardışık kapanışlarından: aralık = kapıda geçen süre + çarpan × serbest akış yol süresi.
-          Az ölçümlü saatler serbest akış (×1) sayılır; çarpan az veride 1'e doğru çekilir. Listelenmeyen saatlerde çarpan 1.
-        </span>
-      )}
+      {p && <span className="muted">Son {p.lookbackDays} günün teslimatlarından; az ölçümlü saatlerde çarpan ×1.</span>}
     </section>
   );
 }
