@@ -101,7 +101,7 @@ describe('EtaAccuracyPage', () => {
       const table = await screen.findByRole('table', { name: 'Trafik çarpanları' });
       expect(within(table).getAllByRole('row')).toHaveLength(3);
       expect(within(table).getByText('08:00').closest('tr')).toHaveTextContent('42×1,38');
-      expect(screen.getByText(/Son 60 günün ardışık kapanışlarından/)).toBeInTheDocument();
+      expect(screen.getByText(/Son 60 günün teslimatlarından/)).toBeInTheDocument();
     });
 
     it('should explain free flow when nothing is learned yet or learning is off', async () => {

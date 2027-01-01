@@ -4,52 +4,52 @@ import { LabHeadline } from './LabHeadline';
 import { LabResults } from './LabResults';
 import { LiveRobustness, LiveRun } from './LabLive';
 
-/** Laboratuvardaki teknikler: ne yapar, neden eklendi. Metin koddaki akışla birebir (python/app/lab, app/vrp). */
+/** Laboratuvardaki teknikler: ne yapar, neden eklendi — tek cümle (python/app/lab, app/vrp). */
 const TECHNIQUES: { key: string; name: string; what: string; why: string }[] = [
   {
     key: 'A', name: 'Standart test setleri',
-    what: 'CVRPLIB Augerat A seti (27 örnek, kanıtlı optimum) ve Solomon VRPTW seti (saat aralıklı; 56 örnek, 100 müşteri). Mesafe kuralı literatürle aynı: CVRP\'de en yakın tamsayıya yuvarlanmış öklid (kuş uçuşu), Solomon\'da gerçek sayı.',
-    why: 'Kendi senaryolarımızda "iyi" demek yetmez; herkesin aynı örnekte ölçtüğü sayıya göre ne kadar uzakta olduğumuzu gösterir.',
+    what: 'Herkesin kullandığı hazır problemler: CVRPLIB A (27) ve Solomon (56, saat aralıklı).',
+    why: 'Sonucu kendi örneklerimizle değil, bilinen en iyi çözümlerle kıyaslamak için.',
   },
   {
-    key: 'B', name: 'Held-Karp (dinamik programlama)',
-    what: 'C(S, j) = min C(S − {j}, k) + c(k, j) (S: gidilen duraklar, j: son durak): her alt küme için en ucuz yol bir kez hesaplanıp saklanır. 2ⁿ·n² adım (her yeni durakta iki katı); 18 durak yaklaşık yarım saniye. Öncelik cezası (acil kargonun bekleme bedeli) yalnızca kümeye bağlı ayrıştığı için o da kesin hesaplanır.',
-    why: 'DFS (sıraları tek tek dener) 10 durakta saniyeler sürer; Held-Karp optimum referansını 18 durağa taşır. Saat aralığı, mola ya da trafik amacı sıraya bağlar; o zaman koşmaz ve nedeni yazılır.',
+    key: 'B', name: 'Held-Karp',
+    what: 'Ara sonuçları saklayarak tek aracın kesin en iyi sırasını bulur.',
+    why: 'Kesin cevabı 10 duraktan 18 durağa taşır; diğer yöntemler buna göre ölçülür.',
   },
   {
-    key: 'C', name: 'Ablasyon ve anlamlılık testi',
-    what: 'RouteWise\'ın bileşenleri — çoklu başlangıç (birkaç farklı ilk çözüm), tavlama (kötü hamleyi de bazen kabul eder), yık ve yeniden kur (birkaç durağı söküp yeniden yerleştirir), 2-opt* (iki rotanın kuyruğunu takas eder), araç takası, son cilalama (sondaki küçük düzeltmeler) — birer birer kapatılıp aynı örneklerde ölçülür. Karşılaştırmalar eşleştirilmiş Wilcoxon işaretli sıra ve t-testiyle (fark tesadüf mü?) sınanır (α = 0,05: %5 yanılma payı).',
-    why: 'Her parçanın gerçekten katkı verdiğini, farkın rastlantı olmadığını gösterir.',
+    key: 'C', name: 'Parça çıkarma ve anlamlılık testi',
+    what: 'RouteWise\'ın parçaları tek tek kapatılır; fark Wilcoxon ve t-testiyle sınanır.',
+    why: 'Her parçanın gerçekten işe yaradığını ve farkın şans olmadığını gösterir.',
   },
   {
     key: 'D', name: 'Monte Carlo dayanıklılık',
-    what: 'Plan kesin sürelerle yapılır; sonra yol, teslim ve gün temposu log-normal dalgalanmayla (ortalama 1; süre negatif olmaz, gecikme daha olası) 1000 kez yeniden yürütülür. Tampon (güvenlik payı) seçeneği planı (1 + tampon) kat uzun sürelerle kurar.',
-    why: 'Optimum plan kâğıt üzerinde en ucuzdur ama sahada en kırılgan olabilir; zamanında varış ile maliyet arasındaki dengeyi sayıyla gösterir.',
+    what: 'Plan, trafik ve teslim süreleri dalgalanarak 1000 kez yeniden yürütülür.',
+    why: 'Kâğıttaki en iyi planın sahada ne kadar tuttuğunu gösterir.',
   },
   {
-    key: 'E', name: 'ALNS (uyarlanır geniş komşuluk araması)',
-    what: 'Her adımda 3–30 durak sökülür (rastgele, en pahalı, birbirine yakın ya da bütün bir rota) ve yeniden yerleştirilir: açgözlü (en ucuz yere) ya da pişmanlık-2 (seçeneği daralan önce). İşe yarayan operatörün ağırlığı artar (Ropke ve Pisinger, 2006); kabul tavlama kuralıyla (kötü sonuç da bazen kabul).',
-    why: 'Literatürde VRPTW için en güçlü yöntemlerden biri: RouteWise\'ın karşısına ciddi bir rakip koyar.',
+    key: 'E', name: 'ALNS',
+    what: 'Her adımda birkaç durak söküp yeniden yerleştirir; işe yarayan yolu daha sık seçer.',
+    why: 'Literatürün en güçlü yöntemlerinden: RouteWise\'a ciddi bir rakip.',
   },
   {
     key: 'F', name: 'Tabu arama',
-    what: 'Her adımda örneklenmiş komşuların (rastgele küçük değişiklikler) en iyisine geçer, kötüleşse bile; az önce sökülen kenarlar 10–25 adım yasaktır. Yasak hamle yalnızca bilinen en iyiyi geçiyorsa yapılır (aspiration: istisna kuralı).',
-    why: 'Tavlamanın olasılıklı kabulüne karşı hafızaya dayalı bir kaçış mekanizması: iki yerel-arama felsefesini kıyaslar.',
+    what: 'Hep en iyi komşuya geçer; az önce yapılan değişikliği bir süre yasaklar.',
+    why: 'Tavlamanın şansa dayalı kaçışına karşı hafızaya dayalı bir yöntem.',
   },
   {
     key: 'G', name: 'Küme önce, rota sonra',
-    what: 'Duraklar kapasiteli k-medoid ile (merkezi gerçek bir durak olan gruplama) araç sayısı kadar kümeye bölünür (önce gidecek yeri az olan atanır), her küme en yakın komşu ve yerel aramayla sıralanır.',
-    why: 'Klasik iki aşamalı yaklaşım (Fisher ve Jaikumar, 1981 türü): hızlıdır, kümeler arası iyileştirme yapmadığı için nerede kaybettiği görülür.',
+    what: 'Önce durakları araçlara gruplar, sonra her grubun sırasını çıkarır.',
+    why: 'Hızlı klasik yaklaşım; gruplar arası iyileştirme yapmadığı için kaybı görülür.',
   },
   {
     key: 'H', name: 'Sert saat aralığı',
-    what: 'Erken gelen araç aralık başını bekler, aralık sonundan sonra varış yasaktır (VRPTW). Günlük planlama esnek modelde kalır: aralık dışına (erken ya da geç) çıkmak dakika başı cezadır, araç beklemez.',
-    why: 'Solomon örneklerini literatürdeki tanımıyla çözmek ve esnek modelin "daha az araç ↔ aralık dışı teslim" bedelini ölçmek için.',
+    what: 'Geç kalmak yasak, erken gelen bekler (günlük planlama esnek modeli kullanır).',
+    why: 'Solomon problemlerini literatürdeki tanımıyla çözmek için.',
   },
   {
     key: 'I', name: 'Sürekli entegrasyon',
-    what: 'GitHub Actions (otomatik test sunucusu) her push ve PR\'da backend (gradle check, kapsama kapısı: testlerin kodu yeterince denemesi), optimizer (pytest, ruff) ve arayüz (tsc, eslint, vitest) denetimlerini koşar.',
-    why: 'Deneylerin üzerine kurulduğu kodun her değişiklikte aynı testlerden geçtiğini garanti eder.',
+    what: 'Her değişiklikte backend, optimizer ve arayüz testleri GitHub\'da otomatik koşar.',
+    why: 'Deneylerin dayandığı kodun her zaman testten geçtiğini garanti eder.',
   },
 ];
 
@@ -76,7 +76,7 @@ export function LabPage() {
       <div className="page-head">
         <div>
           <h1>Algoritma laboratuvarı</h1>
-          <p className="muted">RouteWise'ı literatürün standart test setlerinde rakip yöntemlerle karşılaştırır.</p>
+          <p className="muted">RouteWise'ı herkesin kullandığı hazır problemlerde rakip yöntemlerle kıyaslar.</p>
         </div>
       </div>
 

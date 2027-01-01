@@ -32,10 +32,7 @@ export function DepotsPage() {
       </div>
 
       <div className="alert info" style={{ marginBottom: 16 }}>
-        Yeni sipariş, girildiği anda fiyat/performans olarak en uygun depoya yönlendirilir ve orada depolanır: her depo için
-        depo → adres → depo yolunun maliyeti (o deponun araçlarının yakıtı + sürücü) ve süresi hesaplanır, ikisi en iyi depoya
-        göre eşit ağırlıkla tartılır. Dolu depo atlanır, sipariş sıradaki en uygun depoya gider. Her depo kendi siparişlerini
-        kendi araçlarıyla dağıtır.
+        Yeni sipariş, en ucuz ve en hızlı ulaşan depoya gider; dolu depo atlanır. Her depo kendi siparişlerini kendi araçlarıyla dağıtır.
       </div>
 
       {depots.isPending && <p className="muted">Yükleniyor…</p>}

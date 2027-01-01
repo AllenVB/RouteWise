@@ -135,9 +135,11 @@ function PathSection() {
       {result && <PathTable result={result} shown={shown} onToggle={toggle} />}
       {result && (
         <div className="grid-2">
-          <BarMetricChart title="Gezilen düğüm" unit="düğüm"
+          <BarMetricChart title="Gezilen düğüm" unit="düğüm" better="lower"
+            note="Yolu bulmak için kaç kavşağa bakıldı (iş yükü)."
             data={result.results.map((r) => ({ name: pathLabel[r.algorithm], value: r.nodesVisited }))} />
-          <BarMetricChart title="Dijkstra'dan sapma" unit="%" scale="sqrt"
+          <BarMetricChart title="Dijkstra'dan sapma" unit="%" scale="sqrt" better="lower"
+            note="Bulunan yol en kısadan yüzde kaç uzun."
             data={result.results.map((r) => ({ name: pathLabel[r.algorithm], value: r.deviationPct ?? 0 }))} />
         </div>
       )}
@@ -316,9 +318,11 @@ function TourResult({ result }: { result: TourComparison }) {
         </table>
       </div>
       <div className="grid-2">
-        <BarMetricChart title={result.referenceIsOptimal ? 'Optimumdan sapma' : 'En iyiden sapma'} unit="%"
+        <BarMetricChart title={result.referenceIsOptimal ? 'Optimumdan sapma' : 'En iyiden sapma'} unit="%" better="lower"
+          note="Tur en iyisinden yüzde kaç pahalı." highlight="RouteWise"
           data={feasible.map((r) => ({ name: tourLabel[r.algorithm], value: r.gapPct ?? 0 }))} />
-        <BarMetricChart title="Hesap süresi (medyan)" unit="ms"
+        <BarMetricChart title="Hesap süresi (medyan)" unit="ms" better="lower"
+          note="Sonucu bulmak ne kadar sürdü." highlight="RouteWise"
           data={feasible.map((r) => ({ name: tourLabel[r.algorithm], value: r.computationTimeMs }))} />
       </div>
     </div>
